@@ -22,7 +22,7 @@ function validateEmail(email: string): string | undefined {
   if (!EMAIL_REGEX.test(email.trim())) return 'Enter a valid email.';
 }
 
-function validatePassword(password: string): string | undefined {
+export function validatePassword(password: string): string | undefined {
   if (!password) return 'Enter your password.';
   if (password.length < PASSWORD_MIN) return `At least ${PASSWORD_MIN} characters required.`;
   if (password.length > PASSWORD_MAX) return `At most ${PASSWORD_MAX} characters allowed.`;
