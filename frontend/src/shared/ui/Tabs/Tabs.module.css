@@ -1,0 +1,38 @@
+.list {
+    display: flex;
+    gap: var(--space-1);
+    overflow-x: auto;
+    border-bottom: 2px solid var(--color-border);
+}
+
+.tab {
+    flex: 0 0 auto;
+    padding: var(--space-2) var(--space-4);
+    border: 0;
+    border-bottom: 3px solid transparent;
+    margin-bottom: -2px;
+    background: transparent;
+    color: var(--color-text-muted);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.tab:hover {
+    color: var(--color-text);
+}
+
+.tabActive {
+    border-bottom-color: var(--color-button);
+    color: var(--color-text);
+}
+
+.tab:focus-visible,
+.panel:focus-visible {
+    outline: 2px solid var(--color-button);
+    outline-offset: 2px;
+}
+
+.panel {
+    padding: var(--space-4) 0;
+}

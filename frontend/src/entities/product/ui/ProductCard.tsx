@@ -1,5 +1,6 @@
 import type { Product, SellerType } from '../model/types';
 import styles from './ProductCard.module.css';
+import { Link } from 'react-router-dom';
 
 const priceFormat = new Intl.NumberFormat('uk-UA', {
   style: 'currency',
@@ -24,7 +25,11 @@ export function ProductCard({ product, layout = 'grid' }: ProductCardProps) {
     <article className={cls}>
       <div className={styles.image} aria-hidden="true" />
       <div className={styles.info}>
-        <h3 className={styles.title}>{product.title}</h3>
+        <h3 className={styles.title}>
+          <Link to={`/product/${product.id}`} className={styles.link}>
+          {product.title}
+          </Link>
+        </h3>
         <p className={styles.meta}>
           {[product.brand, product.condition === 'used' ? 'Used' : 'New']
             .filter(Boolean)

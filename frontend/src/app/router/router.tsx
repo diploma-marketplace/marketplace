@@ -3,6 +3,7 @@ import { MainLayout, SidebarLayout } from '@/widgets/layout';
 import { HomePage } from '@/pages/home';
 import { ProfilePage } from '@/pages/profile';
 import { CatalogPage } from '@/pages/catalog';
+import { ProductPage } from '@/pages/product';
 
 export const router = createBrowserRouter([
   {
@@ -17,6 +18,7 @@ export const router = createBrowserRouter([
         ],
       },
       { path: 'profile', element: <ProfilePage /> },
+      { path: 'product/:id', element: <ProductPage /> },
     ],
   },
 ]);

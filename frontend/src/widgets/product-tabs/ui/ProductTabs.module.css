@@ -1,0 +1,56 @@
+.text {
+    margin: 0 0 var(--space-2);
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
+.empty {
+    margin: 0;
+    color: var(--color-text-muted);
+}
+
+.specs {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    max-width: 640px;
+}
+
+.specRow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+}
+
+.specRow:nth-child(odd) {
+    background: var(--color-product-bg);
+}
+
+.specRow dt {
+    color: var(--color-text-muted);
+}
+
+.specRow dd {
+    margin: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.seller {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+
+.sellerName {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+
+.link {
+    align-self: flex-start;
+    margin-top: var(--space-2);
+    text-decoration: underline;
+}

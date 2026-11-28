@@ -1,6 +1,10 @@
 import { USE_MOCKS } from '@/shared/config/env';
 import { http } from '@/shared/api/http';
 import { mockFetchFacets, mockFetchProducts } from './mockApi';
+import { mockFetchProductDetails } from './mockDetails';
+import { request } from '@/shared/api';
+import { mapProductDetails, type ApiProductDetails } from './mapProductDetails';
+import type { ProductDetails } from '../model/types';
 import type { ProductFacets, ProductQuery, ProductsPage } from '../model/types';
 
 function toApiParams(q: ProductQuery): URLSearchParams {
@@ -26,4 +30,13 @@ export function fetchProducts(q: ProductQuery, signal?: AbortSignal): Promise<Pr
 export function fetchFacets(category?: string): Promise<ProductFacets> {
   if (USE_MOCKS) return mockFetchFacets(category);
   return http<ProductFacets>(`/categories/${category ?? 'all'}/facets`);
+}
+
+export async function fetchProductDetails(
+  id: number,
+  signal?: AbortSignal,
+): Promise<ProductDetails> {
+  if (USE_MOCKS) return mockFetchProductDetails(id, signal);
+  const dto = await request<ApiProductDetails>(`/products/${id}`, { signal });
+  return mapProductDetails(dto);
 }

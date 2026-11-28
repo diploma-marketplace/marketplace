@@ -1,4 +1,5 @@
 .card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -53,6 +54,17 @@
 
 .list .image {
   flex: 0 0 160px;
+}
+
+.link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--color-button);
+  outline-offset: 2px;
 }
 
 @media (max-width: 768px) {
