@@ -12,7 +12,7 @@ void i18n.use(initReactI18next).init({
     en: { translation: en },
   },
   lng: savedLanguage === 'en' ? 'en' : 'uk',
-  fallbackLng: 'uk',
+  fallbackLng: 'en',
   interpolation: {
     escapeValue: false,
   },
