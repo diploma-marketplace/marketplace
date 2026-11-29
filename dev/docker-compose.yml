@@ -1,7 +1,7 @@
-# Локальне середовище для розробки. Запуск з кореня репозиторію:
-#   docker compose -f dev/docker-compose.yml up -d --build
-# Піднімає одразу 3 компоненти: PostgreSQL, Redis та Backend API.
-# Інструкція: dev/README.md
+# Локальне середовище для розробки (НЕ для сервера). Запуск з кореня репозиторію:
+#   docker compose -f dev/docker-compose.yml up -d
+#   Піднімає PostgreSQL, Redis і Backend API. Після змін у коді backend: up -d --build
+# Однаково працює на Windows, macOS і Linux. Інструкція: dev/README.md
 name: marketplace-dev
 
 services:
