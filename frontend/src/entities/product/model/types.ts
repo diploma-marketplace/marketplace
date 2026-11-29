@@ -15,6 +15,7 @@ export interface Product {
   stockQuantity: number;
   createdAt: string;
   rating?: number;
+  imageUrl?: string;
 }
 
 export interface ProductQuery {
