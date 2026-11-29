@@ -1,36 +1,38 @@
 .preferences {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
 }
 
 .preferenceControl {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-4);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
 }
 
 .preferenceControl select {
-    min-width: 46px;
-    height: 30px;
-    padding: 0 7px;
-    border: 1px solid var(--color-border);
-    border-radius: 8px;
-    background: var(--color-bg);
-    color: var(--color-text);
-    font: inherit;
-    font-size: 0.8rem;
-    cursor: pointer;
-    outline: none;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  min-width: 46px;
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+  outline: none;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
 .preferenceControl select:hover {
-    border-color: var(--color-button);
+  border-color: var(--color-button);
 }
 
 .preferenceControl select:focus {
-    border-color: var(--color-button);
-    box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.18);
+  border-color: var(--color-button);
+  box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.18);
 }

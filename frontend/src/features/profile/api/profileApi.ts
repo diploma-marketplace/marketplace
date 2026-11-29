@@ -53,6 +53,6 @@ export const profileApi = {
   getMe: (signal?: AbortSignal) => request<UserProfile>('/users/me', { signal }),
   updateMe: (body: UpdateProfilePayload) =>
     request<UserProfile>('/users/me', { method: 'PUT', body }),
-  changePassword: (body: {currentPassword: string; newPassword: string}) =>
-    request<{message: string}>('/users/me/password', { method: 'PUT', body }),
+  changePassword: (body: { currentPassword: string; newPassword: string }) =>
+    request<{ message: string }>('/users/me/password', { method: 'PUT', body }),
 };

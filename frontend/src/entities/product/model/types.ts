@@ -44,7 +44,7 @@ export interface ProductFacets {
   priceRange: { min: number; max: number };
 }
 
-export interface ProductSellerSummary{
+export interface ProductSellerSummary {
   id: number;
   displayName: string;
   sellerType: string;
@@ -65,7 +65,7 @@ export interface ProductQuickView {
   title: string;
   priceUah: number;
   previousPriceUah: number | null;
-  condition: "New" | "Used";
+  condition: 'New' | 'Used';
   isMarketplace: boolean;
   isInStock: boolean;
   stockQuantity: number;

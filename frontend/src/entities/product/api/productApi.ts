@@ -29,6 +29,6 @@ export function fetchFacets(category?: string): Promise<ProductFacets> {
 }
 
 export function fetchQuickView(id: number, signal?: AbortSignal): Promise<ProductQuickView> {
-  if(USE_MOCKS) return mockFetchQuickView(id, signal);
+  if (USE_MOCKS) return mockFetchQuickView(id, signal);
   return http<ProductQuickView>(`/product/${id}/quick-view`);
 }

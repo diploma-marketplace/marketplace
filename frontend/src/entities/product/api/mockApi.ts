@@ -1,6 +1,12 @@
 import { mockCategories } from '@/entities/category';
 import { mockProducts } from '../model/mocks';
-import type { Product, ProductFacets, ProductQuery, ProductsPage, ProductQuickView } from '../model/types';
+import type {
+  Product,
+  ProductFacets,
+  ProductQuery,
+  ProductsPage,
+  ProductQuickView,
+} from '../model/types';
 
 function delay(ms: number, signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
@@ -66,14 +72,18 @@ export async function mockFetchFacets(category?: string): Promise<ProductFacets>
   };
 }
 
-export async function mockFetchQuickView(id: number, signal?: AbortSignal): Promise<ProductQuickView> {
+export async function mockFetchQuickView(
+  id: number,
+  signal?: AbortSignal,
+): Promise<ProductQuickView> {
   await delay(150, signal);
-  const foundProduct = mockProducts.find(p => p.id === id);
-  const fullDescription = foundProduct?.description ?? "Lorem ipsum dolor sit amet, ...";
-  const shortDescription = fullDescription.length > 100 ? `${fullDescription.slice(0, 100)}...`:fullDescription;
+  const foundProduct = mockProducts.find((p) => p.id === id);
+  const fullDescription = foundProduct?.description ?? 'Lorem ipsum dolor sit amet, ...';
+  const shortDescription =
+    fullDescription.length > 100 ? `${fullDescription.slice(0, 100)}...` : fullDescription;
 
-  if(!foundProduct) {
-    throw new Error("HTTP 404");
+  if (!foundProduct) {
+    throw new Error('HTTP 404');
   }
 
   return {
@@ -89,14 +99,16 @@ export async function mockFetchQuickView(id: number, signal?: AbortSignal): Prom
     reviewsCount: 10 + foundProduct.id * 3,
     imageUrls: [],
     shortDescription: shortDescription,
-    keySpecifications: [{ attributeId: 1, name: 'Brand', value: foundProduct.brand ?? 'Unknown', unit: null }],
+    keySpecifications: [
+      { attributeId: 1, name: 'Brand', value: foundProduct.brand ?? 'Unknown', unit: null },
+    ],
     seller: {
       id: foundProduct.sellerId,
       displayName: `Seller ${foundProduct.sellerId}`,
       sellerType: foundProduct.sellerType,
-      isVerifiedSeller: foundProduct.sellerType !== "fop",
+      isVerifiedSeller: foundProduct.sellerType !== 'fop',
       rating: 4,
       reviewCount: 120,
-    }
-  }
+    },
+  };
 }

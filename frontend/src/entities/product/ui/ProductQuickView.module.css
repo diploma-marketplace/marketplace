@@ -1,63 +1,63 @@
 .quickViewedCard {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
 }
 
 .shortDescription {
-    margin: 0;
-    font-size: 0.85rem;
-    color: var(--color-product-description);
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-product-description);
 
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
-    overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
 }
 
 .specifications {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
 }
 
 .specifications li {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .specifications strong {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
 }
 
 .specifications p {
-    margin: 0;
-    font-size: 0.85rem;
-    overflow-wrap: anywhere;
+  margin: 0;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
 }
 
 .rating_and_count {
-    margin: 0;
-    font-size: 0.85rem;
-    color: var(--color-product-rating);
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-product-rating);
 }
 
 .stock {
-    margin: 0;
-    font-size: 0.85rem;
-    font-weight: 600;
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 
 .sellerName {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--color-text-muted);
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
 }
