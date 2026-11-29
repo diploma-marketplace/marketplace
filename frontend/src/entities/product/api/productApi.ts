@@ -1,7 +1,7 @@
 import { USE_MOCKS } from '@/shared/config/env';
 import { http } from '@/shared/api/http';
-import { mockFetchFacets, mockFetchProducts } from './mockApi';
-import type { ProductFacets, ProductQuery, ProductsPage } from '../model/types';
+import { mockFetchFacets, mockFetchProducts, mockFetchQuickView } from './mockApi';
+import type { ProductFacets, ProductQuery, ProductsPage, ProductQuickView } from '../model/types';
 
 function toApiParams(q: ProductQuery): URLSearchParams {
   const p = new URLSearchParams();
@@ -26,4 +26,9 @@ export function fetchProducts(q: ProductQuery, signal?: AbortSignal): Promise<Pr
 export function fetchFacets(category?: string): Promise<ProductFacets> {
   if (USE_MOCKS) return mockFetchFacets(category);
   return http<ProductFacets>(`/categories/${category ?? 'all'}/facets`);
+}
+
+export function fetchQuickView(id: number, signal?: AbortSignal): Promise<ProductQuickView> {
+  if(USE_MOCKS) return mockFetchQuickView(id, signal);
+  return http<ProductQuickView>(`/product/${id}/quick-view`);
 }
