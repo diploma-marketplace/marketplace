@@ -1,4 +1,3 @@
-import { Navigate } from 'react-router-dom';
 import { Skeleton } from '@/shared/ui';
 import { useAuth } from '@/features/auth';
 import {
@@ -11,6 +10,7 @@ import {
   DangerZoneSection,
 } from './sections';
 import styles from './ProfilePage.module.css';
+import {ForbiddenPage} from "@/pages/errors";
 
 export function ProfilePage() {
   const { status, session } = useAuth();
@@ -25,7 +25,7 @@ export function ProfilePage() {
     );
   }
 
-  if (!session) return <Navigate to="/" replace />;
+  if (!session) return <ForbiddenPage />;
 
   // TODO: adjust role rules to the technical task.
   const isBuyer = session.role === 'User';
