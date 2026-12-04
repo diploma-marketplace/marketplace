@@ -41,7 +41,9 @@ export function Header() {
                 {session.avatarUrl ? (
                   <img src={session.avatarUrl} alt="Avatar" className={styles.avatar} />
                 ) : (
-                  <span aria-hidden="true" className={styles.fnAvatar}>{session.fullName.charAt(0).toUpperCase()}</span>
+                  <span aria-hidden="true" className={styles.fnAvatar}>
+                    {session.fullName.charAt(0).toUpperCase()}
+                  </span>
                 )}
               </Link>
               <Button variant="secondary">{t('header.cart')}</Button>
@@ -55,4 +57,3 @@ export function Header() {
     </header>
   );
 }
-
