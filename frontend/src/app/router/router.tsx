@@ -4,13 +4,14 @@ import { HomePage } from '@/pages/home';
 import { ProfilePage } from '@/pages/profile';
 import { CatalogPage } from '@/pages/catalog';
 import { TermsPage, PrivacyPage, CookiesPage, ProhibitedItemsPage } from '@/pages/legal';
-import {NotFoundPage} from "@/pages/errors";
+import {ErrorPage, NotFoundPage} from "@/pages/errors";
 
 
 export const router = createBrowserRouter([
   {
     path: '/',
     element: <MainLayout />,
+    errorElement: <ErrorPage/>, //Last resort fallback.
     children: [
       {
         element: <SidebarLayout />,
