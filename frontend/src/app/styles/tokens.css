@@ -23,6 +23,11 @@
   --color-products-bg: #f8f9fa;
   --color-category-tile: var(--color-button);
 
+  --color-error-code: #D4AF37;
+  --color-error-title: #FFFFFF;
+  --color-error-text: #C49AA6;
+
+
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -33,6 +38,8 @@
   --space-8: 64px;
 
   --font: system-ui, -apple-system, 'Inter', sans-serif;
+  --font-size-medium: 2rem;
+  --font-size-big: 7rem;
   --lineHeight: 1.5;
   --radius-full: 100px;
   --radius-big: 30px;
