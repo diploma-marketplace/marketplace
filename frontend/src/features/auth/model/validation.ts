@@ -1,4 +1,4 @@
-export type FieldName = 'email' | 'password' | 'fullName' | 'confirmPassword';
+export type FieldName = 'email' | 'password' | 'fullName' | 'confirmPassword' | 'terms';
 export type FieldErrors = Partial<Record<FieldName, string>>;
 
 const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
@@ -45,6 +45,7 @@ export function validateRegister(values: {
   password: string;
   confirmPassword: string;
   fullName: string;
+  acceptedTerms: boolean;
 }): FieldErrors {
   const errors: FieldErrors = {};
   const name = values.fullName.trim();
@@ -62,6 +63,9 @@ export function validateRegister(values: {
   if (!values.confirmPassword) errors.confirmPassword = 'Repeat your password.';
   else if (values.confirmPassword !== values.password)
     errors.confirmPassword = 'Passwords do not match.';
+
+  if (!values.acceptedTerms)
+    errors.terms = 'You must accept the Terms of Use and Privacy Policy.';
 
   return errors;
 }
