@@ -75,7 +75,7 @@
   background: var(--color-bg);
 }
 
-.fnAvatar{
+.fnAvatar {
   display: flex;
   align-items: center;
   justify-content: center;

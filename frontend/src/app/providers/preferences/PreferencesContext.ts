@@ -10,5 +10,4 @@ export interface PreferencesContextType {
   setTheme: (theme: Theme) => void;
 }
 
-export const PreferencesContext =
-  createContext<PreferencesContextType | null>(null);
+export const PreferencesContext = createContext<PreferencesContextType | null>(null);

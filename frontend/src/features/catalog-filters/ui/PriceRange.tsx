@@ -31,7 +31,9 @@ export function PriceRange({ bounds, min, max, onCommit }: Props) {
     <fieldset className={styles.group}>
       <legend className={styles.legend}>{t('catalog.price')}</legend>
       <label className={styles.range}>
-        <span>{t('catalog.from')} {lo}</span>
+        <span>
+          {t('catalog.from')} {lo}
+        </span>
         <input
           {...shared}
           value={lo}
@@ -40,7 +42,9 @@ export function PriceRange({ bounds, min, max, onCommit }: Props) {
         />
       </label>
       <label className={styles.range}>
-        <span>{t('catalog.to')} {hi}</span>
+        <span>
+          {t('catalog.to')} {hi}
+        </span>
         <input
           {...shared}
           value={hi}

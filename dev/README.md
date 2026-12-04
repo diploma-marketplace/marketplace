@@ -97,4 +97,4 @@ Host=localhost;Port=5432;Database=marketplace;Username=marketplace_app;Password=
 
 ## Backend у Docker
 
-API під профілем `api` (звичайний `up -d` підіймає лише базу і Redis): `docker compose -f dev/docker-compose.yml --profile api up -d --build`. Адреса: http://localhost:8080, Swagger: /swagger (порт змінюється через `API_PORT` у dev/.env). Після змін у коді backend додайте `--build`. Міграції застосовуються окремо, як описано вище.
+За замовчуванням `docker compose -f dev/docker-compose.yml up -d` піднімає одразу 3 компоненти: базу даних (db), Redis та Backend API. Адреса API: http://localhost:8080, Swagger: /swagger (порт змінюється через `API_PORT` у dev/.env). Після змін у коді backend запустіть з `--build`: `docker compose -f dev/docker-compose.yml up -d --build`. Міграції застосовуються окремо, як описано вище.
