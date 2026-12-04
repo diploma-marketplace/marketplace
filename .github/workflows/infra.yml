@@ -25,6 +25,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Синтаксис Docker Compose (сервер і локальна база)
         run: |
+          cp .env.example .env              # на сервері .env справжній, тут зразок без паролів
           docker compose -f docker-compose.yml config --quiet
           docker compose -f dev/docker-compose.yml config --quiet
 
