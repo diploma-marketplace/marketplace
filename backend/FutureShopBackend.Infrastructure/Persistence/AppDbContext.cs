@@ -21,6 +21,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<Review> Reviews => Set<Review>();
+    public DbSet<Report> Reports => Set<Report>();
 
     // Converts an Enum value to a lowercase string representation ("pending", "fop", "new", etc.)
     private static ValueConverter<TEnum, string> Lower<TEnum>() where TEnum : struct, Enum
@@ -238,6 +239,23 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
                 .HasForeignKey(r => r.ProductId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(r => r.Seller).WithMany(u => u.ReceivedReviews)
                 .HasForeignKey(r => r.SellerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ───────── REPORTS ─────────
+        b.Entity<Report>(e =>
+        {
+            e.ToTable("reports");
+            e.Property(r => r.TargetType).HasConversion(Lower<ReportTargetType>()).HasMaxLength(20);
+            e.Property(r => r.Reason).IsRequired().HasMaxLength(200);
+            e.Property(r => r.Comment).HasColumnType("text");
+            e.Property(r => r.Status).HasConversion(Lower<ReportStatus>()).HasMaxLength(20)
+                .HasDefaultValue(ReportStatus.Pending);
+            e.Property(r => r.CreatedAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(r => new { r.TargetType, r.TargetId });
+
+            e.HasOne(r => r.User).WithMany()
+                .HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }
