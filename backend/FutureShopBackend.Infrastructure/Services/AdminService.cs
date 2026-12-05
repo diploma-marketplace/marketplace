@@ -20,15 +20,7 @@ public sealed class AdminService(
     ICurrentUserService currentUser,
     IReportService reportService) : IAdminService
 {
-    private static readonly object SettingsLock = new();
-    private static PlatformSettingsDto _currentSettings = new()
-    {
-        DefaultUserActiveListingsLimit = CatalogService.DefaultUserListingLimit,
-        VerifiedFopActiveListingsLimit = CatalogService.VerifiedFopListingLimit,
-        CommissionPercentage = 5.0m,
-        EnabledDeliveryMethods = [DeliveryMethod.Courier, DeliveryMethod.PostOffice, DeliveryMethod.Pickup],
-        EnabledPaymentMethods = [PaymentMethod.TestCard, PaymentMethod.CashOnDelivery]
-    };
+    private const int SingletonSettingsId = 1;
 
     /// <summary>
     /// Retrieves a paginated list of user and company accounts with optional search, role, and status filters.
@@ -64,9 +56,15 @@ public sealed class AdminService(
             var now = DateTimeOffset.UtcNow;
             usersQuery = query.Status.Value switch
             {
-                AccountStatus.Active => usersQuery.Where(u => !u.LockoutEnabled || u.LockoutEnd == null || u.LockoutEnd <= now),
-                AccountStatus.Deactivated => usersQuery.Where(u => u.LockoutEnabled && u.LockoutEnd != null && u.LockoutEnd >= DateTimeOffset.MaxValue.AddYears(-1)),
-                AccountStatus.TemporarilyBlocked or AccountStatus.PermanentlyBlocked => usersQuery.Where(u => u.LockoutEnabled && u.LockoutEnd != null && u.LockoutEnd > now),
+                AccountStatus.Active => usersQuery.Where(u =>
+                    (u.AccountStatus == AccountStatus.Active && (!u.LockoutEnabled || u.LockoutEnd == null || u.LockoutEnd <= now)) ||
+                    (u.AccountStatus == AccountStatus.TemporarilyBlocked && (u.LockoutEnd == null || u.LockoutEnd <= now))),
+                AccountStatus.TemporarilyBlocked => usersQuery.Where(u =>
+                    u.AccountStatus == AccountStatus.TemporarilyBlocked && u.LockoutEnd != null && u.LockoutEnd > now),
+                AccountStatus.PermanentlyBlocked => usersQuery.Where(u =>
+                    u.AccountStatus == AccountStatus.PermanentlyBlocked),
+                AccountStatus.Deactivated => usersQuery.Where(u =>
+                    u.AccountStatus == AccountStatus.Deactivated),
                 _ => usersQuery
             };
         }
@@ -114,6 +112,8 @@ public sealed class AdminService(
         {
             throw new BadRequestException("Administrators cannot block or deactivate their own account.", "SELF_ACTION_FORBIDDEN");
         }
+
+        user.AccountStatus = request.Status;
 
         switch (request.Status)
         {
@@ -204,6 +204,7 @@ public sealed class AdminService(
             throw new BadRequestException("Administrators cannot delete their own account.", "SELF_ACTION_FORBIDDEN");
         }
 
+        user.AccountStatus = AccountStatus.Deactivated;
         user.LockoutEnabled = true;
         user.LockoutEnd = DateTimeOffset.MaxValue;
 
@@ -341,19 +342,17 @@ public sealed class AdminService(
     }
 
     /// <summary>
-    /// Retrieves current platform-wide configuration settings.
+    /// Retrieves current platform-wide configuration settings from persistent storage.
     /// </summary>
-    public Task<PlatformSettingsDto> GetPlatformSettingsAsync(CancellationToken cancellationToken = default)
+    public async Task<PlatformSettingsDto> GetPlatformSettingsAsync(CancellationToken cancellationToken = default)
     {
         EnsureAdmin();
-        lock (SettingsLock)
-        {
-            return Task.FromResult(_currentSettings);
-        }
+        var entity = await GetOrCreatePlatformSettingsAsync(cancellationToken);
+        return MapToPlatformSettingsDto(entity);
     }
 
     /// <summary>
-    /// Updates platform-wide configuration settings and records the change in the audit log.
+    /// Updates platform-wide configuration settings in persistent storage and records the change in the audit log.
     /// </summary>
     public async Task<PlatformSettingsDto> UpdatePlatformSettingsAsync(
         PlatformSettingsDto request,
@@ -361,20 +360,23 @@ public sealed class AdminService(
     {
         EnsureAdmin();
 
-        lock (SettingsLock)
-        {
-            _currentSettings = request;
-        }
+        var entity = await GetOrCreatePlatformSettingsAsync(cancellationToken);
+        entity.DefaultUserActiveListingsLimit = request.DefaultUserActiveListingsLimit;
+        entity.VerifiedFopActiveListingsLimit = request.VerifiedFopActiveListingsLimit;
+        entity.CommissionPercentage = request.CommissionPercentage;
+        entity.EnabledDeliveryMethods = SerializeEnumList(request.EnabledDeliveryMethods);
+        entity.EnabledPaymentMethods = SerializeEnumList(request.EnabledPaymentMethods);
+        entity.UpdatedAt = DateTime.UtcNow;
 
         await WriteAuditLogAsync(
             action: "UpdatePlatformSettings",
-            targetEntityType: "PlatformSettings",
-            targetEntityId: "global",
+            targetEntityType: nameof(PlatformSetting),
+            targetEntityId: entity.Id.ToString(),
             details: $"Updated limits (user={request.DefaultUserActiveListingsLimit}, fop={request.VerifiedFopActiveListingsLimit}) and commission={request.CommissionPercentage}%.",
             cancellationToken);
 
         await db.SaveChangesAsync(cancellationToken);
-        return request;
+        return MapToPlatformSettingsDto(entity);
     }
 
     /// <summary>
@@ -405,11 +407,10 @@ public sealed class AdminService(
             .AsNoTracking()
             .CountAsync(r => r.Status == ReportStatus.Pending || r.Status == ReportStatus.InReview, cancellationToken);
 
-        decimal commissionPercent;
-        lock (SettingsLock)
-        {
-            commissionPercent = _currentSettings.CommissionPercentage;
-        }
+        var settings = await db.PlatformSettings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == SingletonSettingsId, cancellationToken);
+        var commissionPercent = settings?.CommissionPercentage ?? 5.0m;
 
         return new PlatformAnalyticsResponse
         {
@@ -538,13 +539,82 @@ public sealed class AdminService(
 
     private static AccountStatus ResolveAccountStatus(ApplicationUser user)
     {
+        if (user.AccountStatus == AccountStatus.TemporarilyBlocked)
+        {
+            return user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTimeOffset.UtcNow
+                ? AccountStatus.TemporarilyBlocked
+                : AccountStatus.Active;
+        }
+
+        if (user.AccountStatus != AccountStatus.Active)
+        {
+            return user.AccountStatus;
+        }
+
         if (user.LockoutEnabled && user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTimeOffset.UtcNow)
         {
             return user.LockoutEnd.Value >= DateTimeOffset.MaxValue.AddYears(-1)
-                ? AccountStatus.Deactivated
+                ? AccountStatus.PermanentlyBlocked
                 : AccountStatus.TemporarilyBlocked;
         }
 
         return AccountStatus.Active;
+    }
+
+    private async Task<PlatformSetting> GetOrCreatePlatformSettingsAsync(CancellationToken cancellationToken)
+    {
+        var entity = await db.PlatformSettings
+            .FirstOrDefaultAsync(s => s.Id == SingletonSettingsId, cancellationToken);
+
+        if (entity is null)
+        {
+            entity = new PlatformSetting
+            {
+                Id = SingletonSettingsId,
+                DefaultUserActiveListingsLimit = CatalogService.DefaultUserListingLimit,
+                VerifiedFopActiveListingsLimit = CatalogService.VerifiedFopListingLimit,
+                CommissionPercentage = 5.0m,
+                EnabledDeliveryMethods = "Courier,PostOffice,Pickup",
+                EnabledPaymentMethods = "TestCard,CashOnDelivery",
+                UpdatedAt = DateTime.UtcNow
+            };
+            db.PlatformSettings.Add(entity);
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        return entity;
+    }
+
+    private static PlatformSettingsDto MapToPlatformSettingsDto(PlatformSetting entity) => new()
+    {
+        DefaultUserActiveListingsLimit = entity.DefaultUserActiveListingsLimit,
+        VerifiedFopActiveListingsLimit = entity.VerifiedFopActiveListingsLimit,
+        CommissionPercentage = entity.CommissionPercentage,
+        EnabledDeliveryMethods = ParseEnumList<DeliveryMethod>(entity.EnabledDeliveryMethods),
+        EnabledPaymentMethods = ParseEnumList<PaymentMethod>(entity.EnabledPaymentMethods)
+    };
+
+    private static string SerializeEnumList<TEnum>(IReadOnlyList<TEnum>? values) where TEnum : struct, Enum
+        => values is { Count: > 0 }
+            ? string.Join(',', values.Distinct().Select(v => v.ToString()))
+            : string.Empty;
+
+    private static IReadOnlyList<TEnum> ParseEnumList<TEnum>(string? raw) where TEnum : struct, Enum
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return [];
+        }
+
+        var result = new List<TEnum>();
+        foreach (var token in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (Enum.TryParse<TEnum>(token, ignoreCase: true, out var parsed) && !result.Contains(parsed))
+            {
+                result.Add(parsed);
+            }
+        }
+
+        return result;
     }
 }

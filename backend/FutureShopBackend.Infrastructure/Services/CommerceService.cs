@@ -445,6 +445,14 @@ public sealed class CommerceService(
             .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken)
             ?? throw new UnauthorizedException();
 
+        // Only individual users and FOP accounts (RoleId 3) can act as buyers and place orders.
+        if (buyer.RoleId != 3)
+        {
+            throw new ForbiddenException(
+                "Only individual users and FOP accounts can place orders.",
+                "BUYER_ROLE_REQUIRED");
+        }
+
         var cartItems = await db.CartItems
             .Include(ci => ci.Product)
                 .ThenInclude(p => p.Seller)

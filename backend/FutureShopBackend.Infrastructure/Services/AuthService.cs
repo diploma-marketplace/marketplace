@@ -76,7 +76,14 @@ public sealed class AuthService(
         if (user is null || !await users.CheckPasswordAsync(user, request.Password))
             throw new UnauthorizedException("Invalid email or password.", "INVALID_CREDENTIALS");
 
-        if (await users.IsLockedOutAsync(user))
+        if (user.AccountStatus == AccountStatus.Deactivated)
+            throw new ForbiddenException("Account has been deactivated.", "ACCOUNT_DEACTIVATED");
+
+        if (user.AccountStatus == AccountStatus.PermanentlyBlocked)
+            throw new ForbiddenException("Account is permanently blocked.", "ACCOUNT_BLOCKED");
+
+        if ((user.AccountStatus == AccountStatus.TemporarilyBlocked && user.LockoutEnd > DateTimeOffset.UtcNow) ||
+            await users.IsLockedOutAsync(user))
             throw new ForbiddenException("Account is temporarily blocked.", "ACCOUNT_BLOCKED");
 
         var role = user.RoleId switch
@@ -126,7 +133,10 @@ public sealed class AuthService(
         FullName = user.FullName,
         AvatarUrl = user.AvatarUrl,
         Role = role,
-        AccountStatus = AccountStatus.Active,
+        AccountStatus = user.AccountStatus == AccountStatus.TemporarilyBlocked &&
+                        (!user.LockoutEnd.HasValue || user.LockoutEnd.Value <= DateTimeOffset.UtcNow)
+            ? AccountStatus.Active
+            : user.AccountStatus,
         VerificationStatus = user.VerificationStatus,
         PreferredLanguage = user.PreferredLanguage,
         PreferredTheme = user.PreferredTheme,

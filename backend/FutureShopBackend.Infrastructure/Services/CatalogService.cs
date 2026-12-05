@@ -695,14 +695,15 @@ public sealed class CatalogService(
             }
         }
 
-        // Enforce active listing limits:
-        // User (role 3): default 20, verified FOP 200
-        // Company (role 2): expanded limit (10,000) / unlimited
+        // Enforce active listing limits (reading live platform settings when configured):
+        // User (role 3): default limit (20) / verified FOP limit (200)
+        // Company (role 2): requires administrator verification + expanded limit (10,000)
         // Admin (role 1): unlimited
         if (seller.RoleId == 3)
         {
+            var (defaultUserLimit, verifiedFopLimit) = await GetListingLimitsAsync(cancellationToken);
             var isVerifiedFop = seller.SellerType == SellerType.FOP && seller.VerificationStatus == VerificationStatus.Approved;
-            var maxListings = isVerifiedFop ? VerifiedFopListingLimit : DefaultUserListingLimit;
+            var maxListings = isVerifiedFop ? verifiedFopLimit : defaultUserLimit;
 
             var activeCount = await db.Products.CountAsync(p => p.SellerId == sellerId && !p.IsDeleted, cancellationToken);
             if (activeCount >= maxListings)
@@ -716,6 +717,13 @@ public sealed class CatalogService(
         }
         else if (seller.RoleId == 2)
         {
+            if (seller.VerificationStatus != VerificationStatus.Approved)
+            {
+                throw new ForbiddenException(
+                    "Company accounts must be verified by an administrator before publishing products.",
+                    "COMPANY_VERIFICATION_REQUIRED");
+            }
+
             var maxListings = CompanyListingLimit;
             var activeCount = await db.Products.CountAsync(p => p.SellerId == sellerId && !p.IsDeleted, cancellationToken);
             if (activeCount >= maxListings)
@@ -899,8 +907,9 @@ public sealed class CatalogService(
 
                 if (seller.RoleId == 3)
                 {
+                    var (defaultUserLimit, verifiedFopLimit) = await GetListingLimitsAsync(cancellationToken);
                     var isVerifiedFop = seller.SellerType == SellerType.FOP && seller.VerificationStatus == VerificationStatus.Approved;
-                    var maxListings = isVerifiedFop ? VerifiedFopListingLimit : DefaultUserListingLimit;
+                    var maxListings = isVerifiedFop ? verifiedFopLimit : defaultUserLimit;
                     var activeCount = await db.Products.CountAsync(p => p.SellerId == product.SellerId && !p.IsDeleted, cancellationToken);
                     if (activeCount >= maxListings)
                     {
@@ -912,6 +921,13 @@ public sealed class CatalogService(
                 }
                 else if (seller.RoleId == 2)
                 {
+                    if (seller.VerificationStatus != VerificationStatus.Approved)
+                    {
+                        throw new ForbiddenException(
+                            "Company accounts must be verified by an administrator before activating products.",
+                            "COMPANY_VERIFICATION_REQUIRED");
+                    }
+
                     var maxListings = CompanyListingLimit;
                     var activeCount = await db.Products.CountAsync(p => p.SellerId == product.SellerId && !p.IsDeleted, cancellationToken);
                     if (activeCount >= maxListings)
@@ -924,6 +940,17 @@ public sealed class CatalogService(
 
                 product.IsDeleted = false;
             }
+        }
+
+        if (currentUser.IsAdmin)
+        {
+            await WriteAuditLogAsync(
+                action: "UpdateProductStatus",
+                targetEntityType: nameof(Product),
+                targetEntityId: product.Id.ToString(),
+                details: $"Changed product '{product.Title}' status to {request.Status}.",
+                cancellationToken,
+                saveImmediately: false);
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -1305,6 +1332,13 @@ public sealed class CatalogService(
         db.Attributes.Add(attribute);
         await db.SaveChangesAsync(cancellationToken);
 
+        await WriteAuditLogAsync(
+            action: "AddCategoryAttribute",
+            targetEntityType: nameof(ProductAttribute),
+            targetEntityId: attribute.Id.ToString(),
+            details: $"Added attribute '{attribute.Name}' to category ID {categoryId}.",
+            cancellationToken);
+
         return new CategoryAttributeDefinitionDto
         {
             Id = attribute.Id,
@@ -1349,7 +1383,17 @@ public sealed class CatalogService(
                 "ATTRIBUTE_ALREADY_EXISTS");
         }
 
+        var previousName = attribute.Name;
         attribute.Name = trimmedName;
+
+        await WriteAuditLogAsync(
+            action: "UpdateCategoryAttribute",
+            targetEntityType: nameof(ProductAttribute),
+            targetEntityId: attribute.Id.ToString(),
+            details: $"Updated attribute in category ID {categoryId} from '{previousName}' to '{attribute.Name}'.",
+            cancellationToken,
+            saveImmediately: false);
+
         await db.SaveChangesAsync(cancellationToken);
 
         return new CategoryAttributeDefinitionDto
@@ -1383,11 +1427,33 @@ public sealed class CatalogService(
             .FirstOrDefaultAsync(a => a.Id == attributeId && a.CategoryId == categoryId, cancellationToken)
             ?? throw new NotFoundException($"Attribute with ID {attributeId} was not found in category {categoryId}.");
 
+        var deletedName = attribute.Name;
         db.Attributes.Remove(attribute);
+
+        await WriteAuditLogAsync(
+            action: "DeleteCategoryAttribute",
+            targetEntityType: nameof(ProductAttribute),
+            targetEntityId: attributeId.ToString(),
+            details: $"Deleted attribute '{deletedName}' from category ID {categoryId}.",
+            cancellationToken,
+            saveImmediately: false);
+
         await db.SaveChangesAsync(cancellationToken);
     }
 
     // ─────────────────────── Helpers ───────────────────────
+
+    private async Task<(int DefaultUserLimit, int VerifiedFopLimit)> GetListingLimitsAsync(
+        CancellationToken cancellationToken)
+    {
+        var settings = await db.PlatformSettings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == 1, cancellationToken);
+
+        return settings is not null
+            ? (settings.DefaultUserActiveListingsLimit, settings.VerifiedFopActiveListingsLimit)
+            : (DefaultUserListingLimit, VerifiedFopListingLimit);
+    }
 
     private async Task WriteAuditLogAsync(
         string action,

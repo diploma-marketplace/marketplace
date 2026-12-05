@@ -295,8 +295,34 @@ public sealed class ReviewService(
 
         var productId = review.ProductId;
         var sellerId = review.SellerId ?? review.Product?.SellerId;
+        var authorId = review.UserId;
 
         db.Reviews.Remove(review);
+
+        if (currentUser.IsAdmin)
+        {
+            var actorUserId = currentUser.UserId ?? 0;
+            if (actorUserId > 0)
+            {
+                var actorEmail = await db.Users
+                    .AsNoTracking()
+                    .Where(u => u.Id == actorUserId)
+                    .Select(u => u.Email)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                db.AuditLogs.Add(new AuditLog
+                {
+                    ActorUserId = actorUserId,
+                    ActorEmail = actorEmail ?? string.Empty,
+                    Action = "DeleteReview",
+                    TargetEntityType = nameof(Review),
+                    TargetEntityId = reviewId.ToString(),
+                    Details = $"Deleted review ID {reviewId} by user ID {authorId} (product ID: {productId?.ToString() ?? "none"}).",
+                    OccurredAt = DateTime.UtcNow
+                });
+            }
+        }
+
         await db.SaveChangesAsync(cancellationToken);
 
         await RecalculateRatingsAsync(productId, sellerId, cancellationToken);
