@@ -745,6 +745,42 @@ namespace FutureShopBackend.Infrastructure.Persistence.Migrations
                     b.ToTable("product_images", (string)null);
                 });
 
+            modelBuilder.Entity("FutureShopBackend.Domain.Entities.ProductPriceHistory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("price");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("integer")
+                        .HasColumnName("product_id");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.HasKey("Id")
+                        .HasName("pk_product_price_history");
+
+                    b.HasIndex("ProductId", "RecordedAt")
+                        .HasDatabaseName("ix_product_price_history_product_id_recorded_at");
+
+                    b.ToTable("product_price_history", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_product_price_history_price_positive", "price > 0");
+                        });
+                });
+
             modelBuilder.Entity("FutureShopBackend.Domain.Entities.Report", b =>
                 {
                     b.Property<int>("Id")
@@ -1227,6 +1263,18 @@ namespace FutureShopBackend.Infrastructure.Persistence.Migrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("FutureShopBackend.Domain.Entities.ProductPriceHistory", b =>
+                {
+                    b.HasOne("FutureShopBackend.Domain.Entities.Product", "Product")
+                        .WithMany("PriceHistory")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_product_price_history_products_product_id");
+
+                    b.Navigation("Product");
+                });
+
             modelBuilder.Entity("FutureShopBackend.Domain.Entities.Report", b =>
                 {
                     b.HasOne("FutureShopBackend.Domain.Entities.ApplicationUser", "User")
@@ -1391,6 +1439,8 @@ namespace FutureShopBackend.Infrastructure.Persistence.Migrations
                     b.Navigation("AttributeValues");
 
                     b.Navigation("Images");
+
+                    b.Navigation("PriceHistory");
 
                     b.Navigation("Reviews");
                 });

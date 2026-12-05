@@ -12,6 +12,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
 
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductPriceHistory> ProductPriceHistories => Set<ProductPriceHistory>();
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
     public DbSet<ProductAttribute> Attributes => Set<ProductAttribute>();
     public DbSet<ProductAttributeValue> ProductAttributeValues => Set<ProductAttributeValue>();
@@ -111,6 +112,24 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
                 .HasForeignKey(p => p.SellerId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(p => p.Category).WithMany(c => c.Products)
                 .HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ───────── PRODUCT_PRICE_HISTORY ─────────
+        b.Entity<ProductPriceHistory>(e =>
+        {
+            e.ToTable("product_price_history", t =>
+            {
+                t.HasCheckConstraint("ck_product_price_history_price_positive", "price > 0");
+            });
+
+            e.Property(h => h.Price).HasPrecision(12, 2);
+            e.Property(h => h.RecordedAt).HasDefaultValueSql("now()");
+
+            // Composite index to efficiently query a product's price timeline over 30/90/365-day windows
+            e.HasIndex(h => new { h.ProductId, h.RecordedAt });
+
+            e.HasOne(h => h.Product).WithMany(p => p.PriceHistory)
+                .HasForeignKey(h => h.ProductId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // ───────── PRODUCT_IMAGES ─────────
