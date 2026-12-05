@@ -62,6 +62,12 @@ public sealed class CatalogService(
             productsQuery = productsQuery.Where(p => categoryIds.Contains(p.CategoryId));
         }
 
+        // 2b. Brand filter
+        if (query.BrandId.HasValue)
+        {
+            productsQuery = productsQuery.Where(p => p.BrandId == query.BrandId.Value);
+        }
+
         // 3. Specific seller filter
         if (query.SellerId.HasValue)
         {
@@ -484,6 +490,7 @@ public sealed class CatalogService(
         var product = await db.Products
             .AsNoTracking()
             .Include(p => p.Category)
+            .Include(p => p.Brand)
             .Include(p => p.Seller)
             .Include(p => p.Images)
             .Include(p => p.AttributeValues)
@@ -660,6 +667,15 @@ public sealed class CatalogService(
             throw new BadRequestException($"Category with ID {request.CategoryId} does not exist.", "CATEGORY_NOT_FOUND");
         }
 
+        if (request.BrandId.HasValue)
+        {
+            var brandExists = await db.Brands.AnyAsync(b => b.Id == request.BrandId.Value, cancellationToken);
+            if (!brandExists)
+            {
+                throw new BadRequestException($"Brand with ID {request.BrandId.Value} does not exist.", "BRAND_NOT_FOUND");
+            }
+        }
+
         // Validate product photos
         if (request.ImageUrls is null || request.ImageUrls.Count == 0)
         {
@@ -714,6 +730,7 @@ public sealed class CatalogService(
         {
             SellerId = sellerId,
             CategoryId = request.CategoryId,
+            BrandId = request.BrandId,
             Title = request.Title.Trim(),
             Description = request.Description.Trim(),
             Price = request.PriceUah,
@@ -749,6 +766,16 @@ public sealed class CatalogService(
         db.Products.Add(product);
         await db.SaveChangesAsync(cancellationToken);
 
+        if (currentUser.IsAdmin)
+        {
+            await WriteAuditLogAsync(
+                action: "CreateProduct",
+                targetEntityType: nameof(Product),
+                targetEntityId: product.Id.ToString(),
+                details: $"Created marketplace product '{product.Title}'.",
+                cancellationToken);
+        }
+
         return await GetProductByIdAsync(product.Id, cancellationToken);
     }
 
@@ -774,6 +801,15 @@ public sealed class CatalogService(
             throw new BadRequestException($"Category with ID {request.CategoryId} does not exist.", "CATEGORY_NOT_FOUND");
         }
 
+        if (request.BrandId.HasValue)
+        {
+            var brandExists = await db.Brands.AnyAsync(b => b.Id == request.BrandId.Value, cancellationToken);
+            if (!brandExists)
+            {
+                throw new BadRequestException($"Brand with ID {request.BrandId.Value} does not exist.", "BRAND_NOT_FOUND");
+            }
+        }
+
         if (request.ImageUrls is null || request.ImageUrls.Count == 0)
         {
             throw new BadRequestException("At least one product photo is required.", "IMAGE_REQUIRED");
@@ -787,6 +823,7 @@ public sealed class CatalogService(
         product.Title = request.Title.Trim();
         product.Description = request.Description.Trim();
         product.CategoryId = request.CategoryId;
+        product.BrandId = request.BrandId;
         product.Price = request.PriceUah;
         product.Condition = request.Condition;
         product.StockQuantity = request.StockQuantity;
@@ -817,6 +854,17 @@ public sealed class CatalogService(
                     Value = spec.Value.Trim()
                 });
             }
+        }
+
+        if (currentUser.IsAdmin)
+        {
+            await WriteAuditLogAsync(
+                action: "UpdateProduct",
+                targetEntityType: nameof(Product),
+                targetEntityId: product.Id.ToString(),
+                details: $"Updated product '{product.Title}'.",
+                cancellationToken,
+                saveImmediately: false);
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -894,6 +942,18 @@ public sealed class CatalogService(
         currentUser.EnsureOwner(product.SellerId);
 
         product.IsDeleted = true;
+
+        if (currentUser.IsAdmin)
+        {
+            await WriteAuditLogAsync(
+                action: "DeleteProduct",
+                targetEntityType: nameof(Product),
+                targetEntityId: product.Id.ToString(),
+                details: $"Deleted product '{product.Title}'.",
+                cancellationToken,
+                saveImmediately: false);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -1017,6 +1077,20 @@ public sealed class CatalogService(
         UpsertCategoryRequest request,
         CancellationToken cancellationToken = default)
     {
+        if (!currentUser.IsAdmin)
+        {
+            throw new ForbiddenException("Platform administrator privileges are required.", "ADMIN_ROLE_REQUIRED");
+        }
+
+        if (request.ParentId.HasValue)
+        {
+            var parentExists = await db.Categories.AnyAsync(c => c.Id == request.ParentId.Value, cancellationToken);
+            if (!parentExists)
+            {
+                throw new BadRequestException($"Parent category with ID {request.ParentId.Value} does not exist.", "PARENT_CATEGORY_NOT_FOUND");
+            }
+        }
+
         var slug = request.Slug.Trim().ToLowerInvariant();
         if (await db.Categories.AnyAsync(c => c.Slug == slug, cancellationToken))
         {
@@ -1043,6 +1117,13 @@ public sealed class CatalogService(
 
         db.Categories.Add(category);
         await db.SaveChangesAsync(cancellationToken);
+
+        await WriteAuditLogAsync(
+            action: "CreateCategory",
+            targetEntityType: nameof(Category),
+            targetEntityId: category.Id.ToString(),
+            details: $"Created category '{category.Name}' (slug: '{category.Slug}').",
+            cancellationToken);
 
         return new CategoryTreeDto
         {
@@ -1090,12 +1171,27 @@ public sealed class CatalogService(
             .FirstOrDefaultAsync(c => c.Id == categoryId, cancellationToken)
             ?? throw new NotFoundException($"Category with ID {categoryId} was not found.");
 
+        if (request.ParentId.HasValue)
+        {
+            if (request.ParentId.Value == categoryId)
+            {
+                throw new BadRequestException("A category cannot be its own parent.", "INVALID_PARENT_CATEGORY");
+            }
+
+            var parentExists = await db.Categories.AnyAsync(c => c.Id == request.ParentId.Value, cancellationToken);
+            if (!parentExists)
+            {
+                throw new BadRequestException($"Parent category with ID {request.ParentId.Value} does not exist.", "PARENT_CATEGORY_NOT_FOUND");
+            }
+        }
+
         var slug = request.Slug.Trim().ToLowerInvariant();
         if (await db.Categories.AnyAsync(c => c.Slug == slug && c.Id != categoryId, cancellationToken))
         {
             throw new ConflictException($"Category with slug '{slug}' already exists.", "CATEGORY_SLUG_TAKEN");
         }
 
+        var previousName = category.Name;
         category.ParentId = request.ParentId;
         category.Name = request.Name.Trim();
         category.Slug = slug;
@@ -1115,6 +1211,14 @@ public sealed class CatalogService(
                 }
             }
         }
+
+        await WriteAuditLogAsync(
+            action: "UpdateCategory",
+            targetEntityType: nameof(Category),
+            targetEntityId: category.Id.ToString(),
+            details: $"Updated category from '{previousName}' to '{category.Name}' (slug: '{category.Slug}').",
+            cancellationToken,
+            saveImmediately: false);
 
         await db.SaveChangesAsync(cancellationToken);
 
@@ -1147,7 +1251,17 @@ public sealed class CatalogService(
             throw new BadRequestException("Cannot delete a category that contains subcategories or active products.", "CATEGORY_NOT_EMPTY");
         }
 
+        var deletedName = category.Name;
         db.Categories.Remove(category);
+
+        await WriteAuditLogAsync(
+            action: "DeleteCategory",
+            targetEntityType: nameof(Category),
+            targetEntityId: categoryId.ToString(),
+            details: $"Deleted category '{deletedName}'.",
+            cancellationToken,
+            saveImmediately: false);
+
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -1275,6 +1389,43 @@ public sealed class CatalogService(
 
     // ─────────────────────── Helpers ───────────────────────
 
+    private async Task WriteAuditLogAsync(
+        string action,
+        string targetEntityType,
+        string targetEntityId,
+        string details,
+        CancellationToken cancellationToken,
+        bool saveImmediately = true)
+    {
+        var actorUserId = currentUser.UserId ?? 0;
+        if (actorUserId <= 0)
+        {
+            return;
+        }
+
+        var actorEmail = await db.Users
+            .AsNoTracking()
+            .Where(u => u.Id == actorUserId)
+            .Select(u => u.Email)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        db.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = actorUserId,
+            ActorEmail = actorEmail ?? string.Empty,
+            Action = action,
+            TargetEntityType = targetEntityType,
+            TargetEntityId = targetEntityId,
+            Details = details,
+            OccurredAt = DateTime.UtcNow
+        });
+
+        if (saveImmediately)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+    }
+
     private async Task<HashSet<int>> GetCategoryAndDescendantIdsAsync(
         int rootCategoryId,
         CancellationToken cancellationToken)
@@ -1337,6 +1488,8 @@ public sealed class CatalogService(
         ReviewsCount = p.ReviewsCount,
         CategoryId = p.CategoryId,
         CategoryName = p.Category.Name,
+        BrandId = p.BrandId,
+        BrandName = p.Brand?.Name,
         ImageUrls = p.Images.OrderBy(i => i.SortOrder).Select(i => i.FilePath).ToList(),
         Specifications = p.AttributeValues
             .OrderBy(av => av.Attribute.Name)
