@@ -157,6 +157,16 @@ public sealed class ReviewService(
                     "Only users who have purchased this product can leave a review.",
                     "PURCHASE_REQUIRED");
             }
+
+            var alreadyReviewedProduct = await db.Reviews
+                .AsNoTracking()
+                .AnyAsync(r => r.UserId == userId && r.ProductId == targetProduct.Id, cancellationToken);
+            if (alreadyReviewedProduct)
+            {
+                throw new ConflictException(
+                    "You have already submitted a review for this product.",
+                    "REVIEW_ALREADY_EXISTS");
+            }
         }
         else
         {
@@ -197,6 +207,16 @@ public sealed class ReviewService(
                 throw new ForbiddenException(
                     "Only users who have purchased a product from this seller can leave a review.",
                     "PURCHASE_REQUIRED");
+            }
+
+            var alreadyReviewedSeller = await db.Reviews
+                .AsNoTracking()
+                .AnyAsync(r => r.UserId == userId && r.ProductId == null && r.SellerId == targetSellerId, cancellationToken);
+            if (alreadyReviewedSeller)
+            {
+                throw new ConflictException(
+                    "You have already submitted a review for this seller.",
+                    "REVIEW_ALREADY_EXISTS");
             }
         }
 
@@ -295,8 +315,22 @@ public sealed class ReviewService(
 
         var productId = review.ProductId;
         var sellerId = review.SellerId ?? review.Product?.SellerId;
+        var authorId = review.UserId;
 
         db.Reviews.Remove(review);
+
+        if (currentUser.IsAdmin)
+        {
+            await ServiceHelpers.WriteAuditLogAsync(
+                db,
+                currentUser,
+                action: "DeleteReview",
+                targetEntityType: nameof(Review),
+                targetEntityId: reviewId.ToString(),
+                details: $"Deleted review ID {reviewId} by user ID {authorId} (product ID: {productId?.ToString() ?? "none"}).",
+                cancellationToken);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
 
         await RecalculateRatingsAsync(productId, sellerId, cancellationToken);
@@ -420,13 +454,5 @@ public sealed class ReviewService(
         };
     }
 
-    private int RequireAuthenticatedUserId()
-    {
-        if (!currentUser.IsAuthenticated || currentUser.UserId is null)
-        {
-            throw new UnauthorizedException();
-        }
-
-        return currentUser.UserId.Value;
-    }
+    private int RequireAuthenticatedUserId() => ServiceHelpers.RequireAuthenticatedUserId(currentUser);
 }

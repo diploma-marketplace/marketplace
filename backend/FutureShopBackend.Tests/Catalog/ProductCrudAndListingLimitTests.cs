@@ -158,6 +158,52 @@ public class ProductCrudAndListingLimitTests
     }
 
     [Fact]
+    public async Task CreateProduct_WhenCompanyNotVerified_ThrowsForbiddenException()
+    {
+        // Arrange
+        using var db = TestDbContextFactory.Create(nameof(CreateProduct_WhenCompanyNotVerified_ThrowsForbiddenException));
+        await TestDbContextFactory.SeedTestDataAsync(db);
+
+        db.Users.Add(new ApplicationUser
+        {
+            Id = 31,
+            UserName = "unverified-company@test.com",
+            Email = "unverified-company@test.com",
+            PasswordHash = "dummy_hash_31",
+            FullName = "Unverified Company",
+            CompanyName = "Pending LLC",
+            RoleId = 2,
+            SellerType = SellerType.Company,
+            VerificationStatus = VerificationStatus.Pending
+        });
+        await db.SaveChangesAsync();
+
+        var currentUserMock = new Mock<ICurrentUserService>();
+        currentUserMock.Setup(c => c.IsAuthenticated).Returns(true);
+        currentUserMock.Setup(c => c.UserId).Returns(31);
+        currentUserMock.Setup(c => c.IsAdmin).Returns(false);
+
+        var service = new CatalogService(db, currentUserMock.Object, _photoUploadServiceMock.Object);
+
+        var request = new UpsertProductRequest
+        {
+            Title = "Blocked Unverified Listing",
+            Description = "Should be blocked until company is verified by admin.",
+            CategoryId = 1,
+            PriceUah = 1500m,
+            StockQuantity = 5,
+            ImageUrls = ["/uploads/products/company.jpg"]
+        };
+
+        // Act
+        var act = () => service.CreateProductAsync(request);
+
+        // Assert
+        var ex = await act.Should().ThrowAsync<ForbiddenException>();
+        ex.Which.Code.Should().Be("COMPANY_VERIFICATION_REQUIRED");
+    }
+
+    [Fact]
     public async Task UpdateProduct_WhenUserIsNotOwner_ThrowsForbiddenException()
     {
         // Arrange

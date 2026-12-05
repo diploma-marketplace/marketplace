@@ -43,8 +43,9 @@ namespace FutureShopBackend.Infrastructure
             services.AddScoped<IUserService>(sp => sp.GetRequiredService<UserService>());
             services.AddScoped<ISellerService>(sp => sp.GetRequiredService<UserService>());
 
-            // Catalog, search, filtering, and category services
+            // Catalog, search, filtering, brand, and category services
             services.AddScoped<IPhotoUploadService, PhotoUploadService>();
+            services.AddScoped<IBrandService, BrandService>();
             services.AddScoped<CatalogService>();
             services.AddScoped<IProductService>(sp => sp.GetRequiredService<CatalogService>());
             services.AddScoped<ICategoryService>(sp => sp.GetRequiredService<CatalogService>());
@@ -58,8 +59,9 @@ namespace FutureShopBackend.Infrastructure
             // Reviews and automatic product/seller rating recalculation service
             services.AddScoped<IReviewService, ReviewService>();
 
-            // User complaints and moderation reports
+            // User complaints, moderation reports, and private platform administration
             services.AddScoped<IReportService, ReportService>();
+            services.AddScoped<IAdminService, AdminService>();
 
             return services;
         }

@@ -13,7 +13,7 @@ export interface Product {
   condition: Condition;
   price: number;
   stockQuantity: number;
-  createdAt: string;
+  createdAt?: string;
   rating?: number;
   imageUrl?: string;
 }
@@ -50,7 +50,7 @@ export interface ProductSellerSummary {
   sellerType: string;
   isVerifiedSeller: boolean;
   rating: number;
-  reviewCount: number;
+  reviewsCount: number;
 }
 
 export interface ProductAttributeValue {

@@ -1,6 +1,8 @@
+using FutureShopBackend.Api.Attributes;
 using FutureShopBackend.Application.DTO.Commerce;
 using FutureShopBackend.Application.DTO.Common;
 using FutureShopBackend.Application.Interfaces;
+using FutureShopBackend.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -21,6 +23,7 @@ public class OrdersController(IOrderService orderService) : ControllerBase
     /// </summary>
     /// <param name="request">Delivery address, delivery method, payment method, and optional subset of seller IDs.</param>
     /// <param name="cancellationToken">Request cancellation token.</param>
+    [AuthorizeRoles(UserRole.User)]
     [HttpPost]
     [ProducesResponseType(typeof(CheckoutOrdersResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
