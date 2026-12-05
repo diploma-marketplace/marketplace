@@ -198,6 +198,12 @@ public sealed class CatalogService(
                     .Select(i => i.FilePath)
                     .FirstOrDefault(),
                 p.Price,
+                PreviousPriceUah = p.PriceHistory
+                    .Where(h => h.Price != p.Price)
+                    .OrderByDescending(h => h.RecordedAt)
+                    .ThenByDescending(h => h.Id)
+                    .Select(h => (decimal?)h.Price)
+                    .FirstOrDefault(),
                 p.Condition,
                 p.IsMarketplace,
                 p.StockQuantity,
@@ -222,6 +228,7 @@ public sealed class CatalogService(
             Slug = GenerateSlug(p.Title, p.Id),
             PrimaryImageUrl = p.PrimaryImageUrl,
             PriceUah = p.Price,
+            PreviousPriceUah = p.PreviousPriceUah,
             Condition = p.Condition,
             IsMarketplace = p.IsMarketplace || p.SellerRoleId == 1,
             IsInStock = p.StockQuantity > 0,
@@ -323,6 +330,12 @@ public sealed class CatalogService(
                     .Select(i => i.FilePath)
                     .FirstOrDefault(),
                 p.Price,
+                PreviousPriceUah = p.PriceHistory
+                    .Where(h => h.Price != p.Price)
+                    .OrderByDescending(h => h.RecordedAt)
+                    .ThenByDescending(h => h.Id)
+                    .Select(h => (decimal?)h.Price)
+                    .FirstOrDefault(),
                 p.Condition,
                 p.IsMarketplace,
                 p.StockQuantity,
@@ -347,6 +360,7 @@ public sealed class CatalogService(
             Slug = GenerateSlug(p.Title, p.Id),
             PrimaryImageUrl = p.PrimaryImageUrl,
             PriceUah = p.Price,
+            PreviousPriceUah = p.PreviousPriceUah,
             Condition = p.Condition,
             IsMarketplace = p.IsMarketplace || p.SellerRoleId == 1,
             IsInStock = p.StockQuantity > 0,
@@ -498,7 +512,15 @@ public sealed class CatalogService(
             throw new NotFoundException($"Product with ID {productId} was not found.");
         }
 
-        return MapToProductDetails(product);
+        var previousPriceUah = await db.ProductPriceHistories
+            .AsNoTracking()
+            .Where(h => h.ProductId == product.Id && h.Price != product.Price)
+            .OrderByDescending(h => h.RecordedAt)
+            .ThenByDescending(h => h.Id)
+            .Select(h => (decimal?)h.Price)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return MapToProductDetails(product, previousPriceUah);
     }
 
     /// <summary>
@@ -533,7 +555,8 @@ public sealed class CatalogService(
     }
 
     /// <summary>
-    /// Retrieves price history analytics for a product over 30, 90, or 365 days.
+    /// Retrieves historical price changes from the dedicated price history table for 30, 90, or 365 days
+    /// to power the dynamic price chart on product pages.
     /// </summary>
     public async Task<ProductPriceHistoryResponse> GetProductPriceHistoryAsync(
         int productId,
@@ -552,26 +575,78 @@ public sealed class CatalogService(
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException($"Product with ID {productId} was not found.");
 
-        var historicalPrices = await db.OrderItems
+        var nowUtc = DateTime.UtcNow;
+        var windowStartUtc = nowUtc.AddDays(-periodDays);
+        var windowStartDate = DateOnly.FromDateTime(windowStartUtc);
+        var today = DateOnly.FromDateTime(nowUtc);
+
+        // Fetch all recorded price snapshots inside the requested window in chronological order
+        var windowEntries = await db.ProductPriceHistories
             .AsNoTracking()
-            .Where(oi => oi.ProductId == productId && oi.Order.CreatedAt >= DateTime.UtcNow.AddDays(-periodDays))
-            .OrderBy(oi => oi.Order.CreatedAt)
-            .Select(oi => new { Date = DateOnly.FromDateTime(oi.Order.CreatedAt), Price = oi.PriceAtPurchase })
+            .Where(h => h.ProductId == productId && h.RecordedAt >= windowStartUtc)
+            .OrderBy(h => h.RecordedAt)
+            .ThenBy(h => h.Id)
+            .Select(h => new { h.Id, h.Price, h.RecordedAt })
             .ToListAsync(cancellationToken);
 
-        var points = historicalPrices
-            .GroupBy(h => h.Date)
+        // Fetch the most recent price active just before the window started to anchor the chart start
+        var baselineEntry = await db.ProductPriceHistories
+            .AsNoTracking()
+            .Where(h => h.ProductId == productId && h.RecordedAt < windowStartUtc)
+            .OrderByDescending(h => h.RecordedAt)
+            .ThenByDescending(h => h.Id)
+            .Select(h => new { h.Price })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        // Collapse multiple updates on the same UTC date to the latest effective price for that day
+        var points = windowEntries
+            .GroupBy(h => DateOnly.FromDateTime(h.RecordedAt))
+            .OrderBy(g => g.Key)
             .Select(g => new PriceHistoryPointDto
             {
                 Date = g.Key,
-                PriceUah = Math.Round(g.Average(x => x.Price), 2)
+                PriceUah = g.Last().Price
             })
             .ToList();
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        if (points.Count == 0 || points[^1].Date != today)
+        // Anchor the beginning of the requested window with the prior active price if available
+        if (baselineEntry is not null && (points.Count == 0 || points[0].Date > windowStartDate))
         {
-            points.Add(new PriceHistoryPointDto { Date = today, PriceUah = product.Price });
+            points.Insert(0, new PriceHistoryPointDto
+            {
+                Date = windowStartDate,
+                PriceUah = baselineEntry.Price
+            });
+        }
+
+        // Fall back to the product's current price if no history rows exist yet
+        if (points.Count == 0)
+        {
+            var createdDate = DateOnly.FromDateTime(product.CreatedAt);
+            var startDate = createdDate > windowStartDate ? createdDate : windowStartDate;
+            points.Add(new PriceHistoryPointDto
+            {
+                Date = startDate,
+                PriceUah = product.Price
+            });
+        }
+
+        // Ensure the timeline ends at today's date with the current live price
+        if (points[^1].Date < today)
+        {
+            points.Add(new PriceHistoryPointDto
+            {
+                Date = today,
+                PriceUah = product.Price
+            });
+        }
+        else if (points[^1].Date == today && points[^1].PriceUah != product.Price)
+        {
+            points[^1] = new PriceHistoryPointDto
+            {
+                Date = today,
+                PriceUah = product.Price
+            };
         }
 
         return new ProductPriceHistoryResponse
@@ -724,6 +799,13 @@ public sealed class CatalogService(
             CreatedAt = DateTime.UtcNow
         };
 
+        // Record the initial listing price in price history so charts have a starting point
+        product.PriceHistory.Add(new ProductPriceHistory
+        {
+            Price = product.Price,
+            RecordedAt = product.CreatedAt
+        });
+
         var sortOrder = 0;
         foreach (var imageUrl in request.ImageUrls.Where(u => !string.IsNullOrWhiteSpace(u)))
         {
@@ -782,6 +864,31 @@ public sealed class CatalogService(
         if (request.ImageUrls.Count > 10)
         {
             throw new BadRequestException("A product cannot have more than 10 photos.", "MAX_IMAGE_COUNT_EXCEEDED");
+        }
+
+        // Record price history whenever the product price changes
+        if (product.Price != request.PriceUah)
+        {
+            var hasAnyHistory = await db.ProductPriceHistories
+                .AnyAsync(h => h.ProductId == product.Id, cancellationToken);
+
+            if (!hasAnyHistory)
+            {
+                // Preserve the prior price point for legacy products that had no history entries yet
+                db.ProductPriceHistories.Add(new ProductPriceHistory
+                {
+                    ProductId = product.Id,
+                    Price = product.Price,
+                    RecordedAt = product.CreatedAt
+                });
+            }
+
+            db.ProductPriceHistories.Add(new ProductPriceHistory
+            {
+                ProductId = product.Id,
+                Price = request.PriceUah,
+                RecordedAt = DateTime.UtcNow
+            });
         }
 
         product.Title = request.Title.Trim();
@@ -1322,13 +1429,14 @@ public sealed class CatalogService(
         Seller = MapSellerSummary(p)
     };
 
-    private static ProductDetailsResponse MapToProductDetails(Product p) => new()
+    private static ProductDetailsResponse MapToProductDetails(Product p, decimal? previousPriceUah = null) => new()
     {
         Id = p.Id,
         Title = p.Title,
         Slug = GenerateSlug(p.Title, p.Id),
         Description = p.Description ?? string.Empty,
         PriceUah = p.Price,
+        PreviousPriceUah = previousPriceUah,
         Condition = p.Condition,
         IsMarketplace = p.IsMarketplace || p.Seller.RoleId == 1,
         Status = p.IsDeleted ? ProductStatus.Archived : ProductStatus.Active,
