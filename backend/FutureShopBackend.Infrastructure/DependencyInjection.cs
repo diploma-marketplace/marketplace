@@ -59,8 +59,9 @@ namespace FutureShopBackend.Infrastructure
             // Reviews and automatic product/seller rating recalculation service
             services.AddScoped<IReviewService, ReviewService>();
 
-            // User complaints and moderation reports
+            // User complaints, moderation reports, and private platform administration
             services.AddScoped<IReportService, ReportService>();
+            services.AddScoped<IAdminService, AdminService>();
 
             return services;
         }
