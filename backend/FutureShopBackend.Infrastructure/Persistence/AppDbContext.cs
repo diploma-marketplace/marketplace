@@ -11,6 +11,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
     public DbSet<Category> Categories => Set<Category>();
+    public DbSet<Brand> Brands => Set<Brand>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
     public DbSet<ProductAttribute> Attributes => Set<ProductAttribute>();
@@ -87,6 +88,16 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
                 .HasForeignKey(c => c.ParentId).OnDelete(DeleteBehavior.Restrict);
         });
 
+        // ───────── BRANDS ─────────
+        b.Entity<Brand>(e =>
+        {
+            e.ToTable("brands");
+            e.Property(br => br.Name).IsRequired().HasMaxLength(120);
+            e.Property(br => br.Slug).IsRequired().HasMaxLength(120);
+            e.Property(br => br.LogoUrl).HasMaxLength(500);
+            e.HasIndex(br => br.Slug).IsUnique();
+        });
+
         // ───────── PRODUCTS ─────────
         b.Entity<Product>(e =>
         {
@@ -111,6 +122,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
                 .HasForeignKey(p => p.SellerId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(p => p.Category).WithMany(c => c.Products)
                 .HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(p => p.Brand).WithMany(br => br.Products)
+                .HasForeignKey(p => p.BrandId).OnDelete(DeleteBehavior.SetNull);
         });
 
         // ───────── PRODUCT_IMAGES ─────────
