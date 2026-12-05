@@ -36,6 +36,8 @@ public interface IConversationService
 public interface IReportService
 {
     Task<ReportDetailsDto> CreateReportAsync(CreateReportRequest request, CancellationToken cancellationToken = default);
+    Task<PagedResponse<ReportDetailsDto>> GetReportsAsync(ReportStatus? status, PaginationQuery query, CancellationToken cancellationToken = default);
+    Task<ReportDetailsDto> UpdateReportStatusAsync(int reportId, ResolveReportRequest request, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
