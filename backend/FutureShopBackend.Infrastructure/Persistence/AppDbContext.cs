@@ -24,6 +24,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<Report> Reports => Set<Report>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<PlatformSetting> PlatformSettings => Set<PlatformSetting>();
 
     // Converts an Enum value to a lowercase string representation ("pending", "fop", "new", etc.)
     private static ValueConverter<TEnum, string> Lower<TEnum>() where TEnum : struct, Enum
@@ -52,6 +53,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             e.Property(u => u.FullName).IsRequired().HasMaxLength(200);
             e.Property(u => u.AvatarUrl).HasMaxLength(500);
             e.Property(u => u.SellerType).HasConversion(Lower<SellerType>()).HasMaxLength(20);
+            e.Property(u => u.AccountStatus).HasConversion(Lower<AccountStatus>()).HasMaxLength(30)
+                .HasDefaultValue(AccountStatus.Active);
             e.Property(u => u.VerificationStatus).HasConversion(Lower<VerificationStatus>()).HasMaxLength(20)
                 .HasDefaultValue(VerificationStatus.NotSubmitted);
             e.Property(u => u.CompanyName).HasMaxLength(200);
@@ -287,6 +290,35 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
 
             e.HasOne(a => a.ActorUser).WithMany()
                 .HasForeignKey(a => a.ActorUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ───────── PLATFORM_SETTINGS (singleton row Id = 1) ─────────
+        b.Entity<PlatformSetting>(e =>
+        {
+            e.ToTable("platform_settings", t =>
+            {
+                t.HasCheckConstraint("ck_platform_settings_user_limit_positive", "default_user_active_listings_limit > 0");
+                t.HasCheckConstraint("ck_platform_settings_fop_limit_positive", "verified_fop_active_listings_limit > 0");
+                t.HasCheckConstraint("ck_platform_settings_commission_range", "commission_percentage >= 0 AND commission_percentage <= 100");
+            });
+
+            e.Property(s => s.DefaultUserActiveListingsLimit).HasDefaultValue(20);
+            e.Property(s => s.VerifiedFopActiveListingsLimit).HasDefaultValue(200);
+            e.Property(s => s.CommissionPercentage).HasPrecision(5, 2).HasDefaultValue(5.0m);
+            e.Property(s => s.EnabledDeliveryMethods).IsRequired().HasMaxLength(200);
+            e.Property(s => s.EnabledPaymentMethods).IsRequired().HasMaxLength(200);
+            e.Property(s => s.UpdatedAt).HasDefaultValueSql("now()");
+
+            e.HasData(new PlatformSetting
+            {
+                Id = 1,
+                DefaultUserActiveListingsLimit = 20,
+                VerifiedFopActiveListingsLimit = 200,
+                CommissionPercentage = 5.0m,
+                EnabledDeliveryMethods = "Courier,PostOffice,Pickup",
+                EnabledPaymentMethods = "TestCard,CashOnDelivery",
+                UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+            });
         });
     }
 }

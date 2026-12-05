@@ -99,6 +99,14 @@ namespace FutureShopBackend.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("access_failed_count");
 
+                    b.Property<string>("AccountStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasDefaultValue("active")
+                        .HasColumnName("account_status");
+
                     b.Property<string>("Address")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
@@ -588,6 +596,77 @@ namespace FutureShopBackend.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_order_items_price_positive", "price_at_purchase > 0");
 
                             t.HasCheckConstraint("ck_order_items_quantity_positive", "quantity > 0");
+                        });
+                });
+
+            modelBuilder.Entity("FutureShopBackend.Domain.Entities.PlatformSetting", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("CommissionPercentage")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasDefaultValue(5.0m)
+                        .HasColumnName("commission_percentage");
+
+                    b.Property<int>("DefaultUserActiveListingsLimit")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(20)
+                        .HasColumnName("default_user_active_listings_limit");
+
+                    b.Property<string>("EnabledDeliveryMethods")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("enabled_delivery_methods");
+
+                    b.Property<string>("EnabledPaymentMethods")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("enabled_payment_methods");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("VerifiedFopActiveListingsLimit")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(200)
+                        .HasColumnName("verified_fop_active_listings_limit");
+
+                    b.HasKey("Id")
+                        .HasName("pk_platform_settings");
+
+                    b.ToTable("platform_settings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_platform_settings_commission_range", "commission_percentage >= 0 AND commission_percentage <= 100");
+
+                            t.HasCheckConstraint("ck_platform_settings_fop_limit_positive", "verified_fop_active_listings_limit > 0");
+
+                            t.HasCheckConstraint("ck_platform_settings_user_limit_positive", "default_user_active_listings_limit > 0");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            CommissionPercentage = 5.0m,
+                            DefaultUserActiveListingsLimit = 20,
+                            EnabledDeliveryMethods = "Courier,PostOffice,Pickup",
+                            EnabledPaymentMethods = "TestCard,CashOnDelivery",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            VerifiedFopActiveListingsLimit = 200
                         });
                 });
 
