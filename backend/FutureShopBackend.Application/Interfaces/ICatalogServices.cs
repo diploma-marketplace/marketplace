@@ -25,6 +25,7 @@ public interface ICategoryService
 public interface IBrandService
 {
     Task<IReadOnlyList<BrandDto>> GetBrandsAsync(CancellationToken cancellationToken = default);
+    Task<BrandDto> GetBrandByIdAsync(int brandId, CancellationToken cancellationToken = default);
     Task<BrandDto> CreateBrandAsync(UpsertBrandRequest request, CancellationToken cancellationToken = default);
     Task<BrandDto> UpdateBrandAsync(int brandId, UpsertBrandRequest request, CancellationToken cancellationToken = default);
     Task DeleteBrandAsync(int brandId, CancellationToken cancellationToken = default);
