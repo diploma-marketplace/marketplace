@@ -111,6 +111,16 @@ Backend і Redis працюють у контейнерах поруч із Ngin
 
 Образ backend і пакет міграцій збираємо **не на сервері**: для .NET SDK 1 ГБ пам'яті замало. Поки немає автоматичної викладки — на своєму комп'ютері (WSL, з кореня репозиторію), далі передаємо на сервер.
 
+Для `scp` і `ssh` сервер зручно один раз описати у `~/.ssh/config` (користувач і ключ — свої):
+
+```
+Host marketplace
+    HostName diploma-marketplace.denmarkeast.cloudapp.azure.com
+    User <користувач>
+    IdentityFile ~/.ssh/<ключ>
+    IdentitiesOnly yes
+```
+
 ### Перший запуск
 
 Усе за один захід: після `git pull` backend у `docker-compose.yml` чекає файл `.env`, і без нього не працює жодна команда `docker compose` (зокрема продовження сертифіката).
@@ -144,7 +154,7 @@ Backend і Redis працюють у контейнерах поруч із Ngin
        dotnet tool restore && dotnet restore FutureShopBackend.Api.csproj &&
        dotnet ef migrations bundle --project ../FutureShopBackend.Infrastructure/FutureShopBackend.Infrastructure.csproj \
            --startup-project FutureShopBackend.Api.csproj --self-contained -r linux-x64 -o /out/efbundle --force'
-   scp /tmp/efbundle <користувач>@diploma-marketplace.denmarkeast.cloudapp.azure.com:/tmp/
+   scp /tmp/efbundle marketplace:/tmp/
    ```
 
    На сервері (база доступна лише звідти; пароль `marketplace_owner` запитає `read`):
@@ -153,7 +163,7 @@ Backend і Redis працюють у контейнерах поруч із Ngin
    chmod +x /tmp/efbundle
    read -rsp 'Пароль marketplace_owner: ' PW; echo
    DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 /tmp/efbundle --connection \
-       "Host=pg-marketplace-diploma.postgres.database.azure.com;Database=marketplace;Username=marketplace_owner;Password=$PW;SSL Mode=VerifyFull"
+       "Host=pg-marketplace-diploma.postgres.database.azure.com;Database=marketplace;Username=marketplace_owner;Password=$PW;SSL Mode=VerifyFull;GSS Encryption Mode=Disable"
    unset PW; rm /tmp/efbundle
    ```
 
@@ -161,7 +171,7 @@ Backend і Redis працюють у контейнерах поруч із Ngin
 
    ```bash
    docker build -f backend/FutureShopBackend/Dockerfile -t marketplace-backend:local backend
-   docker save marketplace-backend:local | gzip | ssh <користувач>@diploma-marketplace.denmarkeast.cloudapp.azure.com 'gunzip | sudo docker load'
+   docker save marketplace-backend:local | gzip | ssh marketplace 'gunzip | sudo docker load'
    ```
 
 5. Запуск на сервері. Спершу збираємо образ сайту, поки старий працює. Далі перший раз — через `down`: у мережі сервісів тепер стала підмережа, стару мережу треба перестворити (сайт кілька секунд недоступний):
@@ -171,6 +181,36 @@ Backend і Redis працюють у контейнерах поруч із Ngin
    sudo docker compose down
    sudo docker compose up -d
    curl -s https://diploma-marketplace.denmarkeast.cloudapp.azure.com/api/health    # {"status":"healthy","database":"up"}
+   ```
+
+### Оновлення backend
+
+Після злиття змін у backend (поки немає автоматичної викладки). Папки, `.env` і `down` уже не потрібні, сайт не зупиняється:
+
+1. На своєму комп'ютері, зі свіжого `main`: пакет міграцій (команда з кроку 3) і `scp /tmp/efbundle marketplace:/tmp/`. Якщо нових міграцій немає, кроки 1–2 можна пропустити.
+2. На сервері — міграції, як у кроці 3. Спершу міграції, потім новий код: стара версія backend має працювати з оновленою базою (правило в CONTRIBUTING). Якщо міграції впали — зупинитись, сайт працює як раніше.
+3. Поточний образ на сервері зберігаємо під тегом `prev` (для відкату), далі на своєму комп'ютері — новий образ, як у кроці 4:
+
+   ```bash
+   ssh marketplace 'sudo docker tag marketplace-backend:local marketplace-backend:prev'
+   docker build -f backend/FutureShopBackend/Dockerfile -t marketplace-backend:local backend
+   docker save marketplace-backend:local | gzip | ssh marketplace 'gunzip | sudo docker load'
+   ```
+
+4. На сервері:
+
+   ```bash
+   cd /opt/marketplace && sudo git pull --ff-only
+   sudo docker compose up -d backend          # перестворює лише backend: /api/ кілька секунд відповідає 502, вхід не злітає
+   # Чекаємо до 30 с, поки backend підніметься; лише якщо /api/health відповів 200 — прибираємо образи без тегу (prev лишається)
+   curl -sSf -w '\n' --retry 10 --retry-delay 3 --retry-all-errors \
+       https://diploma-marketplace.denmarkeast.cloudapp.azure.com/api/health && sudo docker image prune -f
+   ```
+
+   Якщо новий backend не працює — повернути попередній:
+
+   ```bash
+   sudo docker tag marketplace-backend:prev marketplace-backend:local && sudo docker compose up -d backend
    ```
 
 ### Тестові дані (моки) в каталозі
