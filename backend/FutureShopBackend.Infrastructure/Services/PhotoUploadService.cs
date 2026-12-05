@@ -99,24 +99,7 @@ public sealed class PhotoUploadService(IWebHostEnvironment? webHostEnvironment =
     public async Task<string> UploadPhotoAsync(IFormFile file, CancellationToken cancellationToken = default)
     {
         ValidatePhoto(file);
-
-        var webRoot = webHostEnvironment?.WebRootPath
-            ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
-        var uploadsDir = Path.Combine(webRoot, "uploads", "products");
-
-        if (!Directory.Exists(uploadsDir))
-        {
-            Directory.CreateDirectory(uploadsDir);
-        }
-
-        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
-        var fileName = $"{Guid.NewGuid():N}{extension}";
-        var physicalPath = Path.Combine(uploadsDir, fileName);
-
-        await using var targetStream = new FileStream(physicalPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true);
-        await file.CopyToAsync(targetStream, cancellationToken);
-
-        return $"/uploads/products/{fileName}";
+        return await SaveValidatedPhotoAsync(file, cancellationToken);
     }
 
     public async Task<IReadOnlyList<string>> UploadPhotosAsync(IEnumerable<IFormFile> files, CancellationToken cancellationToken = default)
@@ -141,10 +124,31 @@ public sealed class PhotoUploadService(IWebHostEnvironment? webHostEnvironment =
         var uploadedUrls = new List<string>(fileList.Count);
         foreach (var file in fileList)
         {
-            var url = await UploadPhotoAsync(file, cancellationToken);
+            var url = await SaveValidatedPhotoAsync(file, cancellationToken);
             uploadedUrls.Add(url);
         }
 
         return uploadedUrls;
+    }
+
+    private async Task<string> SaveValidatedPhotoAsync(IFormFile file, CancellationToken cancellationToken)
+    {
+        var webRoot = webHostEnvironment?.WebRootPath
+            ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
+        var uploadsDir = Path.Combine(webRoot, "uploads", "products");
+
+        if (!Directory.Exists(uploadsDir))
+        {
+            Directory.CreateDirectory(uploadsDir);
+        }
+
+        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+        var fileName = $"{Guid.NewGuid():N}{extension}";
+        var physicalPath = Path.Combine(uploadsDir, fileName);
+
+        await using var targetStream = new FileStream(physicalPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true);
+        await file.CopyToAsync(targetStream, cancellationToken);
+
+        return $"/uploads/products/{fileName}";
     }
 }

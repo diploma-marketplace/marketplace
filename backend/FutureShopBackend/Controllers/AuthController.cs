@@ -18,7 +18,6 @@ namespace FutureShopBackend.Api.Controllers;
 [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status500InternalServerError)]
 public class AuthController(IAuthService authService) : ControllerBase
 {
-    private static readonly TimeSpan SessionLifetime = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan RememberMeLifetime = TimeSpan.FromDays(14);
 
     /// <summary>
