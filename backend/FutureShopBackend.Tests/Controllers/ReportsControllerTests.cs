@@ -46,7 +46,7 @@ public class ReportsControllerTests
         db.Products.Add(new Product
         {
             Id = 100,
-            SellerId = 99,
+            SellerId = 10,
             CategoryId = 1,
             Title = "Test Phone",
             Price = 500m,
@@ -128,5 +128,105 @@ public class ReportsControllerTests
         };
 
         await Assert.ThrowsAsync<NotFoundException>(() => service.CreateReportAsync(request));
+    }
+
+    [Fact]
+    public async Task CreateReport_OwnProduct_ThrowsBadRequest()
+    {
+        await using var db = TestDbContextFactory.Create(nameof(CreateReport_OwnProduct_ThrowsBadRequest));
+        await TestDbContextFactory.SeedTestDataAsync(db);
+
+        db.Products.Add(new Product
+        {
+            Id = 200,
+            SellerId = 10,
+            CategoryId = 1,
+            Title = "My Own Phone",
+            Price = 500m,
+            StockQuantity = 5
+        });
+        await db.SaveChangesAsync();
+
+        var service = new ReportService(db, new FakeCurrentUserService(10));
+        var request = new CreateReportRequest
+        {
+            TargetType = ReportTargetType.Product,
+            TargetId = 200,
+            Reason = "Test reason"
+        };
+
+        await Assert.ThrowsAsync<BadRequestException>(() => service.CreateReportAsync(request));
+    }
+
+    [Fact]
+    public async Task CreateReport_OwnReview_ThrowsBadRequest()
+    {
+        await using var db = TestDbContextFactory.Create(nameof(CreateReport_OwnReview_ThrowsBadRequest));
+        await TestDbContextFactory.SeedTestDataAsync(db);
+
+        db.Reviews.Add(new Review
+        {
+            Id = 300,
+            UserId = 10,
+            ProductId = 1,
+            Rating = 5,
+            Comment = "Great!"
+        });
+        await db.SaveChangesAsync();
+
+        var service = new ReportService(db, new FakeCurrentUserService(10));
+        var request = new CreateReportRequest
+        {
+            TargetType = ReportTargetType.Review,
+            TargetId = 300,
+            Reason = "Test reason"
+        };
+
+        await Assert.ThrowsAsync<BadRequestException>(() => service.CreateReportAsync(request));
+    }
+
+    [Fact]
+    public async Task CreateReport_SelfUser_ThrowsBadRequest()
+    {
+        await using var db = TestDbContextFactory.Create(nameof(CreateReport_SelfUser_ThrowsBadRequest));
+        var service = new ReportService(db, new FakeCurrentUserService(10));
+
+        var request = new CreateReportRequest
+        {
+            TargetType = ReportTargetType.User,
+            TargetId = 10,
+            Reason = "Test reason"
+        };
+
+        await Assert.ThrowsAsync<BadRequestException>(() => service.CreateReportAsync(request));
+    }
+
+    [Fact]
+    public async Task CreateReport_DuplicateReport_ThrowsBadRequest()
+    {
+        await using var db = TestDbContextFactory.Create(nameof(CreateReport_DuplicateReport_ThrowsBadRequest));
+        await TestDbContextFactory.SeedTestDataAsync(db);
+
+        db.Products.Add(new Product
+        {
+            Id = 400,
+            SellerId = 10,
+            CategoryId = 1,
+            Title = "Other Seller Phone",
+            Price = 500m,
+            StockQuantity = 5
+        });
+        await db.SaveChangesAsync();
+
+        var service = new ReportService(db, new FakeCurrentUserService(99));
+        var request = new CreateReportRequest
+        {
+            TargetType = ReportTargetType.Product,
+            TargetId = 400,
+            Reason = "Spam listing"
+        };
+
+        await service.CreateReportAsync(request);
+        await Assert.ThrowsAsync<BadRequestException>(() => service.CreateReportAsync(request));
     }
 }
