@@ -1,4 +1,6 @@
 using FutureShopBackend.Api.Controllers;
+using FutureShopBackend.Application.DTO.Admin;
+using FutureShopBackend.Application.DTO.Common;
 using FutureShopBackend.Application.DTO.Interaction;
 using FutureShopBackend.Application.Exceptions;
 using FutureShopBackend.Application.Interfaces;
@@ -228,5 +230,59 @@ public class ReportsControllerTests
 
         await service.CreateReportAsync(request);
         await Assert.ThrowsAsync<BadRequestException>(() => service.CreateReportAsync(request));
+    }
+
+    [Fact]
+    public async Task GetReports_FiltersByStatus_ReturnsMatchingReports()
+    {
+        await using var db = TestDbContextFactory.Create(nameof(GetReports_FiltersByStatus_ReturnsMatchingReports));
+        await TestDbContextFactory.SeedTestDataAsync(db);
+
+        db.Reports.AddRange(
+            new Report { Id = 1, UserId = 10, TargetType = ReportTargetType.Product, TargetId = 1, Reason = "Spam", Status = ReportStatus.Pending },
+            new Report { Id = 2, UserId = 10, TargetType = ReportTargetType.Product, TargetId = 2, Reason = "Fake", Status = ReportStatus.Resolved });
+        await db.SaveChangesAsync();
+
+        var service = new ReportService(db, new FakeCurrentUserService(10));
+        var controller = new ReportsController(service);
+
+        var result = await controller.GetReports(ReportStatus.Pending, new PaginationQuery(), CancellationToken.None);
+
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        var paged = Assert.IsType<PagedResponse<ReportDetailsDto>>(ok.Value);
+        Assert.Equal(1, paged.TotalCount);
+        Assert.Single(paged.Items);
+        Assert.Equal(ReportStatus.Pending, paged.Items[0].Status);
+    }
+
+    [Fact]
+    public async Task UpdateReportStatus_ValidReport_UpdatesStatus()
+    {
+        await using var db = TestDbContextFactory.Create(nameof(UpdateReportStatus_ValidReport_UpdatesStatus));
+        await TestDbContextFactory.SeedTestDataAsync(db);
+
+        db.Reports.Add(new Report
+        {
+            Id = 5,
+            UserId = 10,
+            TargetType = ReportTargetType.Product,
+            TargetId = 1,
+            Reason = "Spam",
+            Status = ReportStatus.Pending
+        });
+        await db.SaveChangesAsync();
+
+        var service = new ReportService(db, new FakeCurrentUserService(10));
+        var controller = new ReportsController(service);
+
+        var result = await controller.UpdateReportStatus(
+            5,
+            new ResolveReportRequest { Status = ReportStatus.Resolved, ModeratorNote = "Reviewed and resolved" },
+            CancellationToken.None);
+
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        var dto = Assert.IsType<ReportDetailsDto>(ok.Value);
+        Assert.Equal(ReportStatus.Resolved, dto.Status);
+        Assert.Equal("Reviewed and resolved", dto.ModeratorNote);
     }
 }

@@ -1,3 +1,5 @@
+using FutureShopBackend.Application.DTO.Admin;
+using FutureShopBackend.Application.DTO.Common;
 using FutureShopBackend.Application.DTO.Interaction;
 using FutureShopBackend.Application.Exceptions;
 using FutureShopBackend.Application.Interfaces;
@@ -144,6 +146,74 @@ public sealed class ReportService(
             Reason = report.Reason,
             Description = report.Comment,
             Status = report.Status,
+            CreatedAt = new DateTimeOffset(DateTime.SpecifyKind(report.CreatedAt, DateTimeKind.Utc))
+        };
+    }
+
+    public async Task<PagedResponse<ReportDetailsDto>> GetReportsAsync(
+        ReportStatus? status,
+        PaginationQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var baseQuery = db.Reports.AsNoTracking();
+        if (status.HasValue)
+        {
+            baseQuery = baseQuery.Where(r => r.Status == status.Value);
+        }
+
+        var totalCount = await baseQuery.CountAsync(cancellationToken);
+
+        var items = await baseQuery
+            .OrderByDescending(r => r.CreatedAt)
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .Select(r => new ReportDetailsDto
+            {
+                Id = r.Id,
+                ReporterId = r.UserId,
+                ReporterEmail = r.User.Email ?? string.Empty,
+                TargetType = r.TargetType,
+                TargetId = r.TargetId,
+                Reason = r.Reason,
+                Description = r.Comment,
+                Status = r.Status,
+                CreatedAt = new DateTimeOffset(DateTime.SpecifyKind(r.CreatedAt, DateTimeKind.Utc))
+            })
+            .ToListAsync(cancellationToken);
+
+        return new PagedResponse<ReportDetailsDto>
+        {
+            Items = items,
+            Page = query.Page,
+            PageSize = query.PageSize,
+            TotalCount = totalCount
+        };
+    }
+
+    public async Task<ReportDetailsDto> UpdateReportStatusAsync(
+        int reportId,
+        ResolveReportRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var report = await db.Reports
+            .Include(r => r.User)
+            .FirstOrDefaultAsync(r => r.Id == reportId, cancellationToken)
+            ?? throw new NotFoundException($"Report with ID {reportId} was not found.");
+
+        report.Status = request.Status;
+        await db.SaveChangesAsync(cancellationToken);
+
+        return new ReportDetailsDto
+        {
+            Id = report.Id,
+            ReporterId = report.UserId,
+            ReporterEmail = report.User?.Email ?? string.Empty,
+            TargetType = report.TargetType,
+            TargetId = report.TargetId,
+            Reason = report.Reason,
+            Description = report.Comment,
+            Status = report.Status,
+            ModeratorNote = request.ModeratorNote,
             CreatedAt = new DateTimeOffset(DateTime.SpecifyKind(report.CreatedAt, DateTimeKind.Utc))
         };
     }
