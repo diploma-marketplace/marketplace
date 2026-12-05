@@ -15,6 +15,7 @@ export interface Product {
   stockQuantity: number;
   createdAt: string;
   rating?: number;
+  imageUrl?: string;
 }
 
 export interface ProductQuery {
@@ -41,4 +42,37 @@ export interface ProductFacets {
   brands: string[];
   conditions: Condition[];
   priceRange: { min: number; max: number };
+}
+
+export interface ProductSellerSummary {
+  id: number;
+  displayName: string;
+  sellerType: string;
+  isVerifiedSeller: boolean;
+  rating: number;
+  reviewCount: number;
+}
+
+export interface ProductAttributeValue {
+  attributeId: number;
+  name: string;
+  value: string;
+  unit: string | null;
+}
+
+export interface ProductQuickView {
+  id: number;
+  title: string;
+  priceUah: number;
+  previousPriceUah: number | null;
+  condition: 'New' | 'Used';
+  isMarketplace: boolean;
+  isInStock: boolean;
+  stockQuantity: number;
+  rating: number;
+  reviewsCount: number;
+  imageUrls: string[];
+  shortDescription: string;
+  keySpecifications: ProductAttributeValue[];
+  seller: ProductSellerSummary;
 }

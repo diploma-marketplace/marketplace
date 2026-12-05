@@ -1,4 +1,16 @@
+.slot {
+  --quick-view-duration: 0.5s;
+  --quick-view-ease: ease;
+
+  display: flex;
+  min-width: 0;
+}
+
 .card {
+  position: relative;
+  z-index: 0;
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -9,7 +21,9 @@
 }
 
 .image {
+  width: 100%;
   aspect-ratio: 4/3;
+  object-fit: cover;
   background: var(--color-component-bg);
   border-radius: var(--radius-sm);
 }
@@ -53,6 +67,108 @@
 
 .list .image {
   flex: 0 0 160px;
+}
+
+.extras,
+.backdrop {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card {
+    transform-origin: top center;
+    transition:
+      transform var(--quick-view-duration) var(--quick-view-ease),
+      border-radius var(--quick-view-duration) var(--quick-view-ease),
+      filter var(--quick-view-duration) var(--quick-view-ease),
+      z-index 0s linear var(--quick-view-duration);
+  }
+
+  .expanded {
+    z-index: 101;
+    transform: scale(1.06);
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    filter: drop-shadow(0 12px 32px rgba(0, 0, 0, 0.3));
+    transition:
+      transform var(--quick-view-duration) var(--quick-view-ease),
+      border-radius var(--quick-view-duration) var(--quick-view-ease),
+      filter var(--quick-view-duration) var(--quick-view-ease),
+      z-index 0s;
+  }
+
+  .up {
+    transform-origin: bottom center;
+  }
+
+  .expanded.up {
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+  }
+
+  .up .extras {
+    top: auto;
+    bottom: 100%;
+    border-top: none;
+    border-bottom: 1px solid var(--color-component-bg);
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    clip-path: inset(100% 0 0 0); /* collapsed: clipped from the top, unrolls upwards */
+  }
+
+  .expanded.up .extras {
+    clip-path: inset(0);
+  }
+
+  .extras {
+    display: block;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    padding: var(--space-3);
+    background: var(--color-product-bg);
+    border-top: 1px solid var(--color-component-bg);
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+
+    clip-path: inset(0 0 100% 0);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      clip-path var(--quick-view-duration) var(--quick-view-ease),
+      opacity var(--quick-view-duration) var(--quick-view-ease),
+      visibility 0s linear var(--quick-view-duration);
+  }
+
+  .expanded .extras {
+    clip-path: inset(0);
+    opacity: 1;
+    visibility: visible;
+    transition:
+      clip-path var(--quick-view-duration) var(--quick-view-ease),
+      opacity var(--quick-view-duration) var(--quick-view-ease),
+      visibility 0s;
+  }
+
+  .backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: var(--color-component-bg);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--quick-view-duration) var(--quick-view-ease);
+  }
+
+  .backdropOpen {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot {
+    --quick-view-duration: 0.01s;
+  }
 }
 
 @media (max-width: 768px) {

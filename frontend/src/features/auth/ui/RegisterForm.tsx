@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useState, type FormEvent } from 'react';
 import { Button, TextField } from '@/shared/ui';
 import { useAuth } from '../model/useAuth';
@@ -9,7 +10,7 @@ import styles from './AuthForm.module.css';
 export function RegisterForm() {
   const { register } = useAuth();
   const { close, openLogin } = useAuthModal();
-
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -22,7 +23,7 @@ export function RegisterForm() {
     event.preventDefault();
     if (submitting) return;
 
-    const errors = validateRegister({ fullName, email, password, confirmPassword });
+    const errors = validateRegister({ fullName, email, password, confirmPassword, acceptedTerms });
     setFieldErrors(errors);
     setFormError(null);
     if (hasErrors(errors)) return;
@@ -76,6 +77,33 @@ export function RegisterForm() {
         onChange={(e) => setConfirmPassword(e.target.value)}
         error={fieldErrors.confirmPassword}
       />
+
+      <div className={styles.consent}>
+        <label className={styles.consentLabel}>
+          <input
+            type="checkbox"
+            checked={acceptedTerms}
+            onChange={(e) => setAcceptedTerms(e.target.checked)}
+            aria-invalid={fieldErrors.terms ? true : undefined}
+          />
+          <span>
+            I agree to the{' '}
+            <Link to="/terms" target="_blank" rel="noopener noreferrer" className={styles.consentLink}>
+              Terms of Use
+            </Link>{' '}
+            and{' '}
+            <Link to="/privacy" target="_blank" rel="noopener noreferrer" className={styles.consentLink}>
+              Privacy Policy
+            </Link>
+          </span>
+        </label>
+        {fieldErrors.terms && (
+          <p className={styles.fieldError} role="alert">
+            {fieldErrors.terms}
+          </p>
+        )}
+      </div>
+
 
       {formError && (
         <p className={styles.formError} role="alert">

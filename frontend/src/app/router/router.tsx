@@ -3,6 +3,8 @@ import { MainLayout, SidebarLayout } from '@/widgets/layout';
 import { HomePage } from '@/pages/home';
 import { ProfilePage } from '@/pages/profile';
 import { CatalogPage } from '@/pages/catalog';
+import { TermsPage, PrivacyPage, CookiesPage, ProhibitedItemsPage } from '@/pages/legal';
+
 
 export const router = createBrowserRouter([
   {
@@ -17,6 +19,10 @@ export const router = createBrowserRouter([
         ],
       },
       { path: 'profile', element: <ProfilePage /> },
+      { path: 'terms', element: <TermsPage /> },
+      { path: 'privacy', element: <PrivacyPage /> },
+      { path: 'cookies', element: <CookiesPage /> },
+      { path: 'prohibited-items', element: <ProhibitedItemsPage /> },
     ],
   },
 ]);

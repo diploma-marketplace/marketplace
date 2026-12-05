@@ -7,8 +7,11 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
+# Тестові дані (моки) в каталозі: значення задає docker-compose.yml, Vite бачить його під час збірки
+ARG VITE_USE_MOCKS
+ENV VITE_USE_MOCKS=$VITE_USE_MOCKS
 RUN npm run build
 
 # 2. Готовий образ: Nginx і файли з dist/
-FROM nginx:1.30.7-alpine
+FROM nginx:1.30.8-alpine
 COPY --from=build /app/dist /usr/share/nginx/html

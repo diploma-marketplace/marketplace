@@ -7,7 +7,7 @@ name: marketplace-dev
 services:
   # PostgreSQL тієї ж версії, що й база в Azure
   db:
-    image: postgres:17.11             # як в Azure; версію оновлюємо через PR
+    image: postgres:17.12             # як в Azure; версію оновлюємо через PR
     environment:
       POSTGRES_USER: postgres         # адмін (в Azure це mpadmin), застосунок під ним не ходить
       POSTGRES_PASSWORD: postgres_dev # лише для локальної бази, не секрет
@@ -42,7 +42,7 @@ services:
 
   # Redis - сховище сесій автентифікації
   redis:
-    image: redis:8.10.3-alpine
+    image: redis:8.12.0-alpine
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:

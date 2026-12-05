@@ -1,5 +1,5 @@
 # Контекст збірки — папка backend/ (бо API посилається на сусідні проєкти).
-# Збірка: docker compose -f dev/docker-compose.yml --profile api up -d --build
+# Збірка: docker compose -f dev/docker-compose.yml up -d --build
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.15 AS base
 USER $APP_UID
