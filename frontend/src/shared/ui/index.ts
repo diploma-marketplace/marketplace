@@ -5,3 +5,5 @@ export { Carousel } from './Carousel';
 export { Pagination } from './Pagination';
 export { Modal } from './Modal';
 export { TextField } from './TextField';
+export { EmptyState } from './EmptyState';
+export { ErrorState } from './ErrorState';
