@@ -17,7 +17,7 @@
 docker compose -f dev/docker-compose.yml up -d
 ```
 
-Перший раз Docker завантажить образ PostgreSQL і створить користувача та базу. Перевірити, що база готова:
+Перший раз Docker завантажить образи PostgreSQL і Redis, збере backend (кілька хвилин) і створить користувача та базу. Перевірити, що база готова:
 
 ```
 docker compose -f dev/docker-compose.yml ps

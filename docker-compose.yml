@@ -1,10 +1,20 @@
 # Сервіси маркетплейсу. Запуск на сервері: sudo docker compose up -d
 name: marketplace
 
+# Ротація логів Docker для всіх сервісів: не більше 3 файлів по 10 МБ, щоб логи не забили диск
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   # Nginx — вхід на сайт: HTTPS, сторінки фронтенду, далі /api → backend
   nginx:
-    build: ./frontend                 # свій образ: Nginx і зібраний frontend, версії у frontend/Dockerfile
+    build:
+      context: ./frontend             # свій образ: Nginx і зібраний frontend, версії у frontend/Dockerfile
+      args:
+        VITE_USE_MOCKS: ${VITE_USE_MOCKS:-true}   # тестові дані в каталозі; вимкнути: VITE_USE_MOCKS=false у .env
     restart: unless-stopped           # піднімається сам після збою/перезавантаження
     ports:
       - "80:80"                       # HTTP: перевірка Let's Encrypt і редірект на HTTPS
@@ -13,6 +23,45 @@ services:
       - ./infra/nginx/conf.d:/etc/nginx/conf.d:ro
       - certbot-www:/var/www/certbot:ro
       - letsencrypt:/etc/letsencrypt:ro    # сертифікати — тільки на сервері, не в Git
+      - /var/lib/marketplace/uploads:/usr/share/nginx/uploads:ro   # фото товарів, які зберігає backend
+    logging: *logging
+
+  # Backend (ASP.NET Core): API на /api/. Назовні портів немає, до нього ходить лише Nginx
+  backend:
+    image: marketplace-backend:local  # образ збирається не на сервері (1 ГБ пам'яті мало), а завантажується через docker load
+    pull_policy: never                # не шукати образ на Docker Hub
+    restart: unless-stopped
+    env_file: .env                    # паролі бази: лише на сервері, права 600, не в Git (зразок — .env.example)
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__Redis: redis:6379
+      Logging__Console__FormatterName: json   # лог у JSON: перевод рядка в запиті не підробить запис у лозі
+      Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command: Warning   # без кожного SQL-запиту в лозі, помилки лишаються
+    volumes:
+      - /var/lib/marketplace/uploads:/app/wwwroot/uploads                         # фото товарів
+      - /var/lib/marketplace/dataprotection:/home/app/.aspnet/DataProtection-Keys  # ключі входу: без них після перезапуску всіх розлогінить
+    depends_on:
+      redis:
+        condition: service_healthy
+    mem_limit: 384m
+    logging: *logging
+
+  # Redis — сесії входу. Назовні портів немає, до нього ходить лише backend
+  redis:
+    image: redis:8.12.0-alpine        # та сама версія, що в dev/
+    restart: unless-stopped
+    # Ліміт пам'яті; при заповненні видаляються ключі з терміном дії (сесії), а не всі підряд
+    command: ["redis-server", "--maxmemory", "48mb", "--maxmemory-policy", "volatile-lru"]
+    volumes:
+      - redis-data:/data              # сесії переживають перезапуск
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    mem_limit: 96m
+    logging: *logging
 
   # Certbot — HTTPS-сертифікат Let's Encrypt. Постійно не працює (економія пам'яті),
   # запускається вручну один раз і далі скриптом infra/scripts/renew-cert.sh
@@ -22,8 +71,17 @@ services:
     volumes:
       - certbot-www:/var/www/certbot
       - letsencrypt:/etc/letsencrypt
+    logging: *logging
+
+# Внутрішня мережа зі сталою підмережею: backend довіряє заголовкам X-Forwarded лише з неї (Program.cs)
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
 
 # Спільні сховища Docker: зберігаються на сервері між перезапусками
 volumes:
   certbot-www:
   letsencrypt:
+  redis-data:

@@ -104,6 +104,7 @@ docker run -d --name "$APP" --network "$NET" -p "127.0.0.1:$PORT:8080" \
     -e ASPNETCORE_HTTP_PORTS=8080 \
     -e ConnectionStrings__Default="Host=db;Port=5432;Database=marketplace;Username=marketplace_app;Password=ci_app" \
     -e ConnectionStrings__Redis=redis:6379 \
+    -e Logging__Console__FormatterName=json \
     "$APP_IMAGE" >/dev/null
 CODE=000
 for _ in $(seq 1 60); do
@@ -114,6 +115,9 @@ done
 BODY=$(curl -s --noproxy '*' "http://127.0.0.1:$PORT/api/health" || true)
 [[ $CODE == 200 && $BODY == *'"database":"up"'* ]] && ok "/api/health: 200, база доступна" \
     || fail "/api/health: код $CODE, відповідь: $BODY"
+# Логи в JSON, як на сервері: перевод рядка в запиті не підробить окремий запис у лозі
+LOGLINE=$(docker logs "$APP" 2>&1 | grep -m1 . || true)
+[[ $LOGLINE == '{'* ]] && ok "логи backend у JSON" || fail "логи backend не в JSON: ${LOGLINE:0:80}"
 UID_IN=$(docker exec "$APP" id -u 2>/dev/null || echo "?")
 [[ $UID_IN != 0 && $UID_IN != "?" ]] && ok "backend працює не від root (uid $UID_IN)" || fail "backend від root або не запущений (uid $UID_IN)"
 
