@@ -37,6 +37,7 @@ services:
       ASPNETCORE_HTTP_PORTS: "8080"
       ConnectionStrings__Redis: redis:6379
       Logging__Console__FormatterName: json   # лог у JSON: перевод рядка в запиті не підробить запис у лозі
+      Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command: Warning   # без кожного SQL-запиту в лозі, помилки лишаються
     volumes:
       - /var/lib/marketplace/uploads:/app/wwwroot/uploads                         # фото товарів
       - /var/lib/marketplace/dataprotection:/home/app/.aspnet/DataProtection-Keys  # ключі входу: без них після перезапуску всіх розлогінить
