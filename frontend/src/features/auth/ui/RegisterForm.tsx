@@ -88,11 +88,21 @@ export function RegisterForm() {
           />
           <span>
             I agree to the{' '}
-            <Link to="/terms" target="_blank" rel="noopener noreferrer" className={styles.consentLink}>
+            <Link
+              to="/terms"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={styles.consentLink}
+            >
               Terms of Use
             </Link>{' '}
             and{' '}
-            <Link to="/privacy" target="_blank" rel="noopener noreferrer" className={styles.consentLink}>
+            <Link
+              to="/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={styles.consentLink}
+            >
               Privacy Policy
             </Link>
           </span>
@@ -103,7 +113,6 @@ export function RegisterForm() {
           </p>
         )}
       </div>
-
 
       {formError && (
         <p className={styles.formError} role="alert">

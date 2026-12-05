@@ -1,4 +1,8 @@
 {
+  "common": {
+    "tryAgain": "Try again"
+  },
+
   "preferences": {
     "title": "Preferences",
     "language": "Language",
@@ -53,7 +57,9 @@
     "loading": "Loading…",
     "layout": "Layout",
     "loadError": "Could not load products.",
-    "tryAgain": "Try again",
-    "nothingFound": "Nothing found. Try changing the filters."
+    "nothingFound": "Nothing found.",
+    "tryOtherFilters": "Try other filters",
+    "nothingFoundFor": "Nothing found for: {{q}}",
+    "clearSearch": "Clear search"
   }
 }

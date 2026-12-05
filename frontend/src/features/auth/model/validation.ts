@@ -64,8 +64,7 @@ export function validateRegister(values: {
   else if (values.confirmPassword !== values.password)
     errors.confirmPassword = 'Passwords do not match.';
 
-  if (!values.acceptedTerms)
-    errors.terms = 'You must accept the Terms of Use and Privacy Policy.';
+  if (!values.acceptedTerms) errors.terms = 'You must accept the Terms of Use and Privacy Policy.';
 
   return errors;
 }
