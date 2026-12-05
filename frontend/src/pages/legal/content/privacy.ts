@@ -37,9 +37,7 @@ export const privacy: LegalDocument = {
     },
     {
       heading: '5. Payments',
-      paragraphs: [
-        'Payment works in test mode. We do not collect or store bank card numbers.',
-      ],
+      paragraphs: ['Payment works in test mode. We do not collect or store bank card numbers.'],
     },
     {
       heading: '6. Sharing',

@@ -10,7 +10,7 @@ import {
   DangerZoneSection,
 } from './sections';
 import styles from './ProfilePage.module.css';
-import {ForbiddenPage} from "@/pages/errors";
+import { ForbiddenPage } from '@/pages/errors';
 
 export function ProfilePage() {
   const { status, session } = useAuth();
