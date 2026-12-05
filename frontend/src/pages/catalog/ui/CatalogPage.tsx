@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProductCard, useProducts, type SortKey } from '@/entities/product';
 import { useCatalogFilters } from '@/features/catalog-filters';
-import { Button, Pagination, Skeleton } from '@/shared/ui';
+import { Button, Pagination, Skeleton, EmptyState, ErrorState } from '@/shared/ui';
 import styles from './CatalogPage.module.css';
 
 const SORT_OPTIONS: { value: SortKey; label: string }[] = [
@@ -14,9 +14,11 @@ const SORT_OPTIONS: { value: SortKey; label: string }[] = [
 
 export function CatalogPage() {
   const { t } = useTranslation();
-  const { filters, update } = useCatalogFilters();
+  const { filters, update, reset } = useCatalogFilters();
   const [layout, setLayout] = useState<'grid' | 'list'>('grid');
-  const { data, isPending, isError, isPlaceholderData, refetch } = useProducts(filters);
+  const { data, isPending, isError, isPlaceholderData, refetch, isFetching } = useProducts(filters);
+  const isLoading = isPending || (isError && isFetching);
+  const showError = isError && !isFetching;
 
   const pageCount = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 0;
   const gridClass = layout === 'grid' ? styles.grid : styles.list;
@@ -25,6 +27,20 @@ export function CatalogPage() {
     update({ page });
     window.scrollTo({ top: 0 });
   };
+
+  const hasFilters =
+    Boolean(filters.category) ||
+    filters.sellers.length > 0 ||
+    filters.brands.length > 0 ||
+    filters.conditions.length > 0 ||
+    filters.min !== undefined ||
+    filters.max !== undefined;
+
+  const emptyAction = hasFilters
+    ? { label: t('catalog.resetFilters'), onClick: reset }
+    : filters.q
+      ? { label: t('catalog.clearSearch'), onClick: () => update({ q: '' }) }
+      : undefined;
 
   return (
     <div className={styles.page}>
@@ -65,7 +81,7 @@ export function CatalogPage() {
         </div>
       </div>
 
-      {isPending && (
+      {isLoading && (
         <div className={gridClass} aria-busy="true">
           {Array.from({ length: 8 }, (_, i) => (
             <Skeleton key={i} height={layout === 'grid' ? 240 : 120} />
@@ -73,17 +89,16 @@ export function CatalogPage() {
         </div>
       )}
 
-      {isError && (
-        <div role="alert" className={styles.state}>
-          <p>{t('catalog.loadError')}</p>
-          <Button variant="primary" onClick={() => refetch()}>
-            {t('catalog.tryAgain')}
-          </Button>
-        </div>
-      )}
+      {showError && <ErrorState message={t('catalog.loadError')} onRetry={() => refetch()} />}
 
       {data && data.items.length === 0 && (
-        <p className={styles.state}>{t('catalog.nothingFound')}</p>
+        <EmptyState
+          title={
+            filters.q ? t('catalog.nothingFoundFor', { q: filters.q }) : t('catalog.nothingFound')
+          }
+          description={hasFilters ? t('catalog.tryOtherFilters') : undefined}
+          action={emptyAction}
+        />
       )}
 
       {data && data.items.length > 0 && (
