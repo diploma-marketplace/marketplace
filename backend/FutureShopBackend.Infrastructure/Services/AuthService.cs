@@ -23,6 +23,8 @@ public sealed class AuthService(
     {
         if (request.Role == UserRole.Admin)
             throw new ForbiddenException("Admin accounts cannot be self-registered.");
+        if (request.Role == UserRole.Guest)
+            throw new BadRequestException("Guest accounts cannot be registered.", "INVALID_ROLE");
         if (request.Role == UserRole.Company && request.CompanyDetails is null)
             throw new BadRequestException("Company details are required for company accounts.", "VALIDATION_ERROR");
 
@@ -32,12 +34,7 @@ public sealed class AuthService(
             Email = request.Email,
             PhoneNumber = request.PhoneNumber,
             FullName = request.FullName,
-            RoleId = request.Role switch
-            {
-                UserRole.Company => 2,
-                UserRole.Guest => 4,
-                _ => 3
-            },
+            RoleId = ServiceHelpers.MapRoleToId(request.Role),
             SellerType = request.Role == UserRole.Company ? SellerType.Company : null,
             CompanyName = request.CompanyDetails?.CompanyName,
             TaxIdentificationCode = request.CompanyDetails?.EdrpouCode,
@@ -73,7 +70,7 @@ public sealed class AuthService(
         var user = await users.FindByEmailAsync(request.Email);
 
         // Return an identical error for unknown email and invalid password to prevent user enumeration.
-        if (user is null || !await users.CheckPasswordAsync(user, request.Password))
+        if (user is null)
             throw new UnauthorizedException("Invalid email or password.", "INVALID_CREDENTIALS");
 
         if (user.AccountStatus == AccountStatus.Deactivated)
@@ -86,13 +83,16 @@ public sealed class AuthService(
             await users.IsLockedOutAsync(user))
             throw new ForbiddenException("Account is temporarily blocked.", "ACCOUNT_BLOCKED");
 
-        var role = user.RoleId switch
+        if (!await users.CheckPasswordAsync(user, request.Password))
         {
-            1 => UserRole.Admin,
-            2 => UserRole.Company,
-            4 => UserRole.Guest,
-            _ => UserRole.User
-        };
+            await users.AccessFailedAsync(user);
+            throw new UnauthorizedException("Invalid email or password.", "INVALID_CREDENTIALS");
+        }
+
+        if (await users.GetAccessFailedCountAsync(user) > 0)
+            await users.ResetAccessFailedCountAsync(user);
+
+        var role = ServiceHelpers.MapIdToRole(user.RoleId);
         var expires = DateTimeOffset.UtcNow.Add(request.RememberMe ? RememberMeLifetime : SessionLifetime);
 
         return ToResponse(user, role, expires);
@@ -107,13 +107,7 @@ public sealed class AuthService(
         var user = await users.FindByIdAsync(userId.ToString())
             ?? throw new UnauthorizedException();
 
-        var role = user.RoleId switch
-        {
-            1 => UserRole.Admin,
-            2 => UserRole.Company,
-            4 => UserRole.Guest,
-            _ => UserRole.User
-        };
+        var role = ServiceHelpers.MapIdToRole(user.RoleId);
         return ToResponse(user, role, DateTimeOffset.UtcNow.Add(SessionLifetime));
     }
 
@@ -133,10 +127,7 @@ public sealed class AuthService(
         FullName = user.FullName,
         AvatarUrl = user.AvatarUrl,
         Role = role,
-        AccountStatus = user.AccountStatus == AccountStatus.TemporarilyBlocked &&
-                        (!user.LockoutEnd.HasValue || user.LockoutEnd.Value <= DateTimeOffset.UtcNow)
-            ? AccountStatus.Active
-            : user.AccountStatus,
+        AccountStatus = ServiceHelpers.ResolveAccountStatus(user),
         VerificationStatus = user.VerificationStatus,
         PreferredLanguage = user.PreferredLanguage,
         PreferredTheme = user.PreferredTheme,
