@@ -9,6 +9,7 @@
     "dark": "Dark",
     "system": "System"
   },
+
   "header": {
     "login": "Log In",
     "signup": "Sign Up",
@@ -55,5 +56,30 @@
     "loadError": "Could not load products.",
     "tryAgain": "Try again",
     "nothingFound": "Nothing found. Try changing the filters."
+  },
+
+  "cart": {
+    "title": "Shopping cart",
+    "sellerTypes": {
+      "Marketplace": "Marketplace",
+      "Company": "Company",
+      "FOP": "Sole proprietor",
+      "ThirdParty": "Third-party seller",
+      "Individual": "Private seller"
+    },
+    "loading": "Loading cart...",
+    "loadError": "Could not load your cart.",
+    "tryAgain": "Try again",
+    "empty": "Your cart is empty.",
+    "goToCatalog": "Go to catalog",
+    "clearCart": "Clear cart",
+    "clearing": "Clearing...",
+    "available": "Available",
+    "remove": "Remove",
+    "sellerSubtotal": "Seller subtotal",
+    "items": "Items",
+    "total": "Total",
+    "updateError": "Could not update the cart. Please try again.",
+    "continueShopping": "Continue shopping"
   }
 }
