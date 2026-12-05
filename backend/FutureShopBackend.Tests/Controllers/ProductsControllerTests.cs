@@ -145,4 +145,35 @@ public class ProductsControllerTests
         var okResult = actionResult.Result.Should().BeOfType<OkObjectResult>().Subject;
         okResult.Value.Should().BeEquivalentTo(expectedUrls);
     }
+
+    [Fact]
+    public async Task GetProductPriceHistory_CallsServiceAndReturnsOkWithPricePoints()
+    {
+        // Arrange
+        var expectedHistory = new ProductPriceHistoryResponse
+        {
+            ProductId = 12,
+            PeriodDays = 30,
+            CurrentPriceUah = 1999m,
+            LowestPriceUah = 1999m,
+            HighestPriceUah = 2499m,
+            AveragePriceUah = 2249m,
+            Points =
+            [
+                new PriceHistoryPointDto { Date = new DateOnly(2026, 11, 15), PriceUah = 2499m },
+                new PriceHistoryPointDto { Date = new DateOnly(2026, 12, 5), PriceUah = 1999m }
+            ]
+        };
+
+        _productServiceMock
+            .Setup(s => s.GetProductPriceHistoryAsync(12, 30, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(expectedHistory);
+
+        // Act
+        var actionResult = await _controller.GetProductPriceHistory(12, 30, CancellationToken.None);
+
+        // Assert
+        var okResult = actionResult.Result.Should().BeOfType<OkObjectResult>().Subject;
+        okResult.Value.Should().Be(expectedHistory);
+    }
 }
