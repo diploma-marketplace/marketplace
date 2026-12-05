@@ -42,63 +42,63 @@ public sealed class ReportService(
         switch (request.TargetType)
         {
             case ReportTargetType.Product:
-            {
-                var sellerId = await db.Products
-                    .AsNoTracking()
-                    .Where(p => p.Id == request.TargetId && !p.IsDeleted)
-                    .Select(p => (int?)p.SellerId)
-                    .FirstOrDefaultAsync(cancellationToken);
-
-                if (sellerId is null)
                 {
-                    throw new NotFoundException($"Product with ID {request.TargetId} was not found.");
-                }
+                    var sellerId = await db.Products
+                        .AsNoTracking()
+                        .Where(p => p.Id == request.TargetId && !p.IsDeleted)
+                        .Select(p => (int?)p.SellerId)
+                        .FirstOrDefaultAsync(cancellationToken);
 
-                if (sellerId.Value == userId)
-                {
-                    throw new BadRequestException("You cannot report your own product.");
-                }
+                    if (sellerId is null)
+                    {
+                        throw new NotFoundException($"Product with ID {request.TargetId} was not found.");
+                    }
 
-                break;
-            }
+                    if (sellerId.Value == userId)
+                    {
+                        throw new BadRequestException("You cannot report your own product.");
+                    }
+
+                    break;
+                }
             case ReportTargetType.Review:
-            {
-                var authorId = await db.Reviews
-                    .AsNoTracking()
-                    .Where(r => r.Id == request.TargetId)
-                    .Select(r => (int?)r.UserId)
-                    .FirstOrDefaultAsync(cancellationToken);
-
-                if (authorId is null)
                 {
-                    throw new NotFoundException($"Review with ID {request.TargetId} was not found.");
-                }
+                    var authorId = await db.Reviews
+                        .AsNoTracking()
+                        .Where(r => r.Id == request.TargetId)
+                        .Select(r => (int?)r.UserId)
+                        .FirstOrDefaultAsync(cancellationToken);
 
-                if (authorId.Value == userId)
-                {
-                    throw new BadRequestException("You cannot report your own review.");
-                }
+                    if (authorId is null)
+                    {
+                        throw new NotFoundException($"Review with ID {request.TargetId} was not found.");
+                    }
 
-                break;
-            }
+                    if (authorId.Value == userId)
+                    {
+                        throw new BadRequestException("You cannot report your own review.");
+                    }
+
+                    break;
+                }
             case ReportTargetType.User:
-            {
-                if (request.TargetId == userId)
                 {
-                    throw new BadRequestException("You cannot report yourself.");
+                    if (request.TargetId == userId)
+                    {
+                        throw new BadRequestException("You cannot report yourself.");
+                    }
+
+                    var userExists = await db.Users
+                        .AsNoTracking()
+                        .AnyAsync(u => u.Id == request.TargetId, cancellationToken);
+
+                    if (!userExists)
+                    {
+                        throw new NotFoundException($"User with ID {request.TargetId} was not found.");
+                    }
+
+                    break;
                 }
-
-                var userExists = await db.Users
-                    .AsNoTracking()
-                    .AnyAsync(u => u.Id == request.TargetId, cancellationToken);
-
-                if (!userExists)
-                {
-                    throw new NotFoundException($"User with ID {request.TargetId} was not found.");
-                }
-
-                break;
-            }
             default:
                 throw new BadRequestException("Unsupported report target type.");
         }
@@ -200,7 +200,29 @@ public sealed class ReportService(
             .FirstOrDefaultAsync(r => r.Id == reportId, cancellationToken)
             ?? throw new NotFoundException($"Report with ID {reportId} was not found.");
 
+        var previousStatus = report.Status;
         report.Status = request.Status;
+
+        var actorUserId = currentUser.UserId ?? 0;
+        var actorEmail = actorUserId > 0
+            ? await db.Users
+                .AsNoTracking()
+                .Where(u => u.Id == actorUserId)
+                .Select(u => u.Email)
+                .FirstOrDefaultAsync(cancellationToken)
+            : null;
+
+        db.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = actorUserId,
+            ActorEmail = actorEmail ?? string.Empty,
+            Action = "UpdateReportStatus",
+            TargetEntityType = nameof(Report),
+            TargetEntityId = report.Id.ToString(),
+            Details = $"Status changed from {previousStatus} to {request.Status}. Note: {request.ModeratorNote}",
+            OccurredAt = DateTime.UtcNow
+        });
+
         await db.SaveChangesAsync(cancellationToken);
 
         return new ReportDetailsDto

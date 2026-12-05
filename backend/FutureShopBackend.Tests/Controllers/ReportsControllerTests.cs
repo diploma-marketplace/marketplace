@@ -284,5 +284,11 @@ public class ReportsControllerTests
         var dto = Assert.IsType<ReportDetailsDto>(ok.Value);
         Assert.Equal(ReportStatus.Resolved, dto.Status);
         Assert.Equal("Reviewed and resolved", dto.ModeratorNote);
+
+        var auditLog = Assert.Single(db.AuditLogs);
+        Assert.Equal(10, auditLog.ActorUserId);
+        Assert.Equal("UpdateReportStatus", auditLog.Action);
+        Assert.Equal("Report", auditLog.TargetEntityType);
+        Assert.Equal("5", auditLog.TargetEntityId);
     }
 }

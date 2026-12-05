@@ -22,6 +22,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<Report> Reports => Set<Report>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     // Converts an Enum value to a lowercase string representation ("pending", "fop", "new", etc.)
     private static ValueConverter<TEnum, string> Lower<TEnum>() where TEnum : struct, Enum
@@ -256,6 +257,23 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
 
             e.HasOne(r => r.User).WithMany()
                 .HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ───────── AUDIT_LOGS ─────────
+        b.Entity<AuditLog>(e =>
+        {
+            e.ToTable("audit_logs");
+            e.Property(a => a.ActorEmail).IsRequired().HasMaxLength(256);
+            e.Property(a => a.Action).IsRequired().HasMaxLength(100);
+            e.Property(a => a.TargetEntityType).IsRequired().HasMaxLength(100);
+            e.Property(a => a.TargetEntityId).IsRequired().HasMaxLength(100);
+            e.Property(a => a.Details).HasColumnType("text");
+            e.Property(a => a.OccurredAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(a => a.OccurredAt);
+
+            e.HasOne(a => a.ActorUser).WithMany()
+                .HasForeignKey(a => a.ActorUserId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }
