@@ -1,7 +1,6 @@
 using FutureShopBackend.Api;
 using FutureShopBackend.Api.Middleware;
 using FutureShopBackend.Application.DTO.Common;
-using FutureShopBackend.Domain.Constants;
 using FutureShopBackend.Domain.Enums;
 using FutureShopBackend.Infrastructure.Auth;
 using FutureShopBackend.Infrastructure.Persistence;
@@ -25,13 +24,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
     o.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("172.30.0.0/24"));
 });
 
-builder.Services.AddAuthorization(options =>
-{
-    options.AddPolicy("RequireAdmin", policy => policy.RequireRole(AppRoles.Admin, "Admin"));
-    options.AddPolicy("RequireCompany", policy => policy.RequireRole(AppRoles.Company, "Company"));
-    options.AddPolicy("RequireUser", policy => policy.RequireRole(AppRoles.User, "User"));
-    options.AddPolicy("RequireSeller", policy => policy.RequireRole(AppRoles.Admin, "Admin", AppRoles.Company, "Company", AppRoles.User, "User"));
-});
+builder.Services.AddAuthorization();
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie();

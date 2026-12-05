@@ -467,46 +467,22 @@ public sealed class AdminService(
         };
     }
 
-    private void EnsureAdmin()
-    {
-        if (!currentUser.IsAuthenticated)
-        {
-            throw new UnauthorizedException();
-        }
+    private void EnsureAdmin() => ServiceHelpers.EnsureAdmin(currentUser);
 
-        if (!currentUser.IsAdmin)
-        {
-            throw new ForbiddenException("Platform administrator privileges are required.", "ADMIN_ROLE_REQUIRED");
-        }
-    }
-
-    private async Task WriteAuditLogAsync(
+    private Task WriteAuditLogAsync(
         string action,
         string targetEntityType,
         string targetEntityId,
         string details,
-        CancellationToken cancellationToken)
-    {
-        var actorUserId = currentUser.UserId ?? 0;
-        var actorEmail = actorUserId > 0
-            ? await db.Users
-                .AsNoTracking()
-                .Where(u => u.Id == actorUserId)
-                .Select(u => u.Email)
-                .FirstOrDefaultAsync(cancellationToken)
-            : null;
-
-        db.AuditLogs.Add(new AuditLog
-        {
-            ActorUserId = actorUserId,
-            ActorEmail = actorEmail ?? string.Empty,
-            Action = action,
-            TargetEntityType = targetEntityType,
-            TargetEntityId = targetEntityId,
-            Details = details,
-            OccurredAt = DateTime.UtcNow
-        });
-    }
+        CancellationToken cancellationToken) =>
+        ServiceHelpers.WriteAuditLogAsync(
+            db,
+            currentUser,
+            action,
+            targetEntityType,
+            targetEntityId,
+            details,
+            cancellationToken);
 
     private static AdminUserSummaryDto MapToAdminUserSummary(ApplicationUser user, int activeListingsCount) => new()
     {
@@ -514,52 +490,16 @@ public sealed class AdminService(
         Email = user.Email ?? string.Empty,
         FullName = user.FullName,
         CompanyName = user.CompanyName,
-        Role = MapIdToRole(user.RoleId),
-        AccountStatus = ResolveAccountStatus(user),
+        Role = ServiceHelpers.MapIdToRole(user.RoleId),
+        AccountStatus = ServiceHelpers.ResolveAccountStatus(user),
         VerificationStatus = user.VerificationStatus,
         ActiveListingsCount = activeListingsCount,
         CreatedAt = new DateTimeOffset(DateTime.SpecifyKind(user.CreatedAt, DateTimeKind.Utc))
     };
 
-    private static UserRole MapIdToRole(int roleId) => roleId switch
-    {
-        1 => UserRole.Admin,
-        2 => UserRole.Company,
-        4 => UserRole.Guest,
-        _ => UserRole.User
-    };
+    private static UserRole MapIdToRole(int roleId) => ServiceHelpers.MapIdToRole(roleId);
 
-    private static int MapRoleToId(UserRole role) => role switch
-    {
-        UserRole.Admin => 1,
-        UserRole.Company => 2,
-        UserRole.Guest => 4,
-        _ => 3
-    };
-
-    private static AccountStatus ResolveAccountStatus(ApplicationUser user)
-    {
-        if (user.AccountStatus == AccountStatus.TemporarilyBlocked)
-        {
-            return user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTimeOffset.UtcNow
-                ? AccountStatus.TemporarilyBlocked
-                : AccountStatus.Active;
-        }
-
-        if (user.AccountStatus != AccountStatus.Active)
-        {
-            return user.AccountStatus;
-        }
-
-        if (user.LockoutEnabled && user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTimeOffset.UtcNow)
-        {
-            return user.LockoutEnd.Value >= DateTimeOffset.MaxValue.AddYears(-1)
-                ? AccountStatus.PermanentlyBlocked
-                : AccountStatus.TemporarilyBlocked;
-        }
-
-        return AccountStatus.Active;
-    }
+    private static int MapRoleToId(UserRole role) => ServiceHelpers.MapRoleToId(role);
 
     private async Task<PlatformSetting> GetOrCreatePlatformSettingsAsync(CancellationToken cancellationToken)
     {

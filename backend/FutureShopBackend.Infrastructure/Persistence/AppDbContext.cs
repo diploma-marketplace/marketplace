@@ -54,7 +54,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             e.Property(u => u.AvatarUrl).HasMaxLength(500);
             e.Property(u => u.SellerType).HasConversion(Lower<SellerType>()).HasMaxLength(20);
             e.Property(u => u.AccountStatus).HasConversion(Lower<AccountStatus>()).HasMaxLength(30)
-                .HasDefaultValue(AccountStatus.Active);
+                .HasDefaultValue(AccountStatus.Active)
+                .HasSentinel(AccountStatus.Active);
             e.Property(u => u.VerificationStatus).HasConversion(Lower<VerificationStatus>()).HasMaxLength(20)
                 .HasDefaultValue(VerificationStatus.NotSubmitted);
             e.Property(u => u.CompanyName).HasMaxLength(200);
@@ -68,7 +69,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             e.Property(u => u.PreferredLanguage).HasConversion(Lower<InterfaceLanguage>()).HasMaxLength(10)
                 .HasDefaultValue(InterfaceLanguage.Uk);
             e.Property(u => u.PreferredTheme).HasConversion(Lower<ThemeMode>()).HasMaxLength(20)
-                .HasDefaultValue(ThemeMode.System);
+                .HasDefaultValue(ThemeMode.System)
+                .HasSentinel(ThemeMode.System);
             e.Property(u => u.Rating).HasPrecision(3, 2).HasDefaultValue(0m);
             e.Property(u => u.CreatedAt).HasDefaultValueSql("now()");
 

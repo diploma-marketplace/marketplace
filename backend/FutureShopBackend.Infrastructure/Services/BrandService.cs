@@ -156,54 +156,23 @@ public sealed class BrandService(
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private void EnsureAdmin()
-    {
-        if (!currentUser.IsAuthenticated)
-        {
-            throw new UnauthorizedException();
-        }
+    private void EnsureAdmin() => ServiceHelpers.EnsureAdmin(currentUser);
 
-        if (!currentUser.IsAdmin)
-        {
-            throw new ForbiddenException("Platform administrator privileges are required.", "ADMIN_ROLE_REQUIRED");
-        }
-    }
-
-    private async Task WriteAuditLogAsync(
+    private Task WriteAuditLogAsync(
         string action,
         string targetId,
         string details,
         CancellationToken cancellationToken,
-        bool saveImmediately = true)
-    {
-        var actorUserId = currentUser.UserId ?? 0;
-        if (actorUserId <= 0)
-        {
-            return;
-        }
-
-        var actorEmail = await db.Users
-            .AsNoTracking()
-            .Where(u => u.Id == actorUserId)
-            .Select(u => u.Email)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        db.AuditLogs.Add(new AuditLog
-        {
-            ActorUserId = actorUserId,
-            ActorEmail = actorEmail ?? string.Empty,
-            Action = action,
-            TargetEntityType = nameof(Brand),
-            TargetEntityId = targetId,
-            Details = details,
-            OccurredAt = DateTime.UtcNow
-        });
-
-        if (saveImmediately)
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-    }
+        bool saveImmediately = true) =>
+        ServiceHelpers.WriteAuditLogAsync(
+            db,
+            currentUser,
+            action,
+            nameof(Brand),
+            targetId,
+            details,
+            cancellationToken,
+            saveImmediately);
 
     private static BrandDto MapToDto(Brand brand) => new()
     {
