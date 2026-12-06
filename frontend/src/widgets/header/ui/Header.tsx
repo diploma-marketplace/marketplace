@@ -1,15 +1,16 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Container, Button } from '@/shared/ui';
 import { SearchBar } from '@/features/search';
 import styles from './Header.module.css';
 import { useAuth, useAuthModal } from '@/features/auth';
+import { useCartModal } from '@/features/cart-modal';
 
 export function Header() {
   const { status, session, logout } = useAuth();
   const { openLogin, openRegister } = useAuthModal();
+  const { open } = useCartModal();
   const { t } = useTranslation();
-  const navigate = useNavigate();
 
   return (
     <header className={styles.header}>
@@ -24,7 +25,7 @@ export function Header() {
         </div>
 
         <nav className={styles.actions} aria-label="actions">
-          <Button variant="secondary" onClick={() => navigate('/cart')}>
+          <Button variant="secondary" onClick={open}>
             {t('header.cart')}
           </Button>
 

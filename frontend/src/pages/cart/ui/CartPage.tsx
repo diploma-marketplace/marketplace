@@ -8,6 +8,7 @@ import {
   useClearCart,
 } from '@/entities/cart';
 import { Button } from '@/shared/ui';
+import { useCartModal } from '@/features/cart-modal';
 import styles from './CartPage.module.css';
 
 const priceFormat = new Intl.NumberFormat('uk-UA', {
@@ -18,6 +19,8 @@ const priceFormat = new Intl.NumberFormat('uk-UA', {
 
 export function CartPage() {
   const { t } = useTranslation();
+  const { close } = useCartModal();
+
   const { data, isPending, isError, refetch } = useCart();
   const updateQuantity = useUpdateCartQuantity();
   const removeItem = useRemoveCartItem();
@@ -45,14 +48,16 @@ export function CartPage() {
         <h1>{t('cart.title')}</h1>
         <div className={styles.empty}>
           <p>{t('cart.empty')}</p>
-          <Link to="/catalog">{t('cart.goToCatalog')}</Link>
+          <Link to="/catalog" onClick={close}>
+            {t('cart.goToCatalog')}
+          </Link>
         </div>
       </div>
     );
   }
 
   return (
-    <main className={styles.page}>
+    <div className={styles.page}>
       <div className={styles.heading}>
         <h1>{t('cart.title')}</h1>
         <Button
@@ -92,6 +97,8 @@ export function CartPage() {
                 </div>
 
                 <div className={styles.actions}>
+                  <strong>{priceFormat.format(item.lineTotalUah)}</strong>
+
                   <div className={styles.quantity}>
                     <Button
                       variant="secondary"
@@ -127,8 +134,6 @@ export function CartPage() {
                     </Button>
                   </div>
 
-                  <strong>{priceFormat.format(item.lineTotalUah)}</strong>
-
                   <Button
                     variant="ghost"
                     disabled={removeItem.isPending}
@@ -157,13 +162,17 @@ export function CartPage() {
         </h2>
       </section>
 
-      {(updateQuantity.isError || removeItem.isError || clearCart.isError) && (
+      {(updateQuantity.isError ||
+        removeItem.isError ||
+        clearCart.isError) && (
         <p role="alert" className={styles.error}>
           {t('cart.updateError')}
         </p>
       )}
 
-      <Link to="/catalog">{t('cart.continueShopping')}</Link>
-    </main>
+      <Link to="/catalog" onClick={close}>
+        {t('cart.continueShopping')}
+      </Link>
+    </div>
   );
 }
