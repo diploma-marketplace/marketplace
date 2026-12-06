@@ -36,7 +36,7 @@ export const prohibited: LegalDocument = {
       heading: '4. Reporting',
       paragraphs: [
         'If you see a listing that breaks these rules, use the “Report” action on the listing, or write to ' +
-        `${CONTACT_EMAIL}. Moderators review every report.`,
+          `${CONTACT_EMAIL}. Moderators review every report.`,
       ],
     },
   ],

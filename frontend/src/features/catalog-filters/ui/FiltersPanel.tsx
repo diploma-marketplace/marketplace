@@ -52,7 +52,7 @@ export function FiltersPanel() {
         ))}
       </fieldset>
 
-      {facets && (
+      {facets && facets.priceRange.max > facets.priceRange.min && (
         <PriceRange
           key={`${facets.priceRange.min}-${facets.priceRange.max}-${filters.min}-${filters.max}`}
           bounds={facets.priceRange}

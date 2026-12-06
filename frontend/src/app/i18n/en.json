@@ -1,4 +1,8 @@
+
 {
+  "common": {
+    "tryAgain": "Try again"
+  },
   "preferences": {
     "title": "Preferences",
     "language": "Language",
@@ -9,7 +13,6 @@
     "dark": "Dark",
     "system": "System"
   },
-
   "header": {
     "login": "Log In",
     "signup": "Sign Up",
@@ -18,7 +21,6 @@
     "profile": "Profile",
     "home": "Home page"
   },
-
   "catalog": {
     "seller": "Seller",
     "fromMarketplace": "From marketplace",
@@ -55,9 +57,11 @@
     "layout": "Layout",
     "loadError": "Could not load products.",
     "tryAgain": "Try again",
-    "nothingFound": "Nothing found. Try changing the filters."
+    "nothingFound": "Nothing found.",
+    "tryOtherFilters": "Try other filters",
+    "nothingFoundFor": "Nothing found for: {{q}}",
+    "clearSearch": "Clear search"
   },
-
   "cart": {
     "title": "Shopping cart",
     "sellerTypes": {

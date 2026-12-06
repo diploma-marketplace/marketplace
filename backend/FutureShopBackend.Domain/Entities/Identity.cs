@@ -22,6 +22,7 @@ namespace FutureShopBackend.Domain.Entities
         public string FullName { get; set; } = string.Empty;
         public string? AvatarUrl { get; set; }
         public SellerType? SellerType { get; set; }
+        public AccountStatus AccountStatus { get; set; } = AccountStatus.Active;
         public VerificationStatus VerificationStatus { get; set; } = VerificationStatus.NotSubmitted;
         public string? CompanyName { get; set; }
         public string? TaxIdentificationCode { get; set; }

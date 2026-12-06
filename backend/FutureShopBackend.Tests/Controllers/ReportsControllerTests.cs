@@ -15,15 +15,15 @@ namespace FutureShopBackend.Tests.Controllers;
 
 public class ReportsControllerTests
 {
-    private sealed class FakeCurrentUserService(int? userId) : ICurrentUserService
+    private sealed class FakeCurrentUserService(int? userId, bool isAdmin = false) : ICurrentUserService
     {
         public int? UserId => userId;
         public string? Email => "reporter@test.com";
-        public string? Role => "User";
+        public string? Role => isAdmin ? "Admin" : "User";
         public bool IsAuthenticated => userId.HasValue;
-        public bool IsAdmin => false;
+        public bool IsAdmin => isAdmin;
         public bool IsCompany => false;
-        public bool IsUser => true;
+        public bool IsUser => !isAdmin;
         public bool IsGuest => false;
         public void EnsureOwner(int resourceOwnerId) { }
     }
@@ -243,7 +243,7 @@ public class ReportsControllerTests
             new Report { Id = 2, UserId = 10, TargetType = ReportTargetType.Product, TargetId = 2, Reason = "Fake", Status = ReportStatus.Resolved });
         await db.SaveChangesAsync();
 
-        var service = new ReportService(db, new FakeCurrentUserService(10));
+        var service = new ReportService(db, new FakeCurrentUserService(10, isAdmin: true));
         var controller = new ReportsController(service);
 
         var result = await controller.GetReports(ReportStatus.Pending, new PaginationQuery(), CancellationToken.None);
@@ -272,7 +272,7 @@ public class ReportsControllerTests
         });
         await db.SaveChangesAsync();
 
-        var service = new ReportService(db, new FakeCurrentUserService(10));
+        var service = new ReportService(db, new FakeCurrentUserService(10, isAdmin: true));
         var controller = new ReportsController(service);
 
         var result = await controller.UpdateReportStatus(

@@ -20,6 +20,19 @@ namespace FutureShopBackend.Domain.Entities
     }
 
     /// <summary>
+    /// Product brand managed by platform administrators.
+    /// </summary>
+    public class Brand
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string Slug { get; set; } = string.Empty;
+        public string? LogoUrl { get; set; }
+
+        public ICollection<Product> Products { get; set; } = new List<Product>();
+    }
+
+    /// <summary>
     /// Product listing offered either by the first-party Marketplace or by a third-party seller.
     /// </summary>
     public class Product
@@ -31,6 +44,9 @@ namespace FutureShopBackend.Domain.Entities
 
         public int CategoryId { get; set; }
         public Category Category { get; set; } = null!;
+
+        public int? BrandId { get; set; }
+        public Brand? Brand { get; set; }
 
         public string Title { get; set; } = string.Empty;
         public string? Description { get; set; }

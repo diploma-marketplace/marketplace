@@ -155,6 +155,11 @@ public sealed class ReportService(
         PaginationQuery query,
         CancellationToken cancellationToken = default)
     {
+        ServiceHelpers.EnsureAdmin(currentUser);
+
+        var page = Math.Max(1, query.Page);
+        var pageSize = Math.Clamp(query.PageSize, 1, 100);
+
         var baseQuery = db.Reports.AsNoTracking();
         if (status.HasValue)
         {
@@ -165,8 +170,8 @@ public sealed class ReportService(
 
         var items = await baseQuery
             .OrderByDescending(r => r.CreatedAt)
-            .Skip((query.Page - 1) * query.PageSize)
-            .Take(query.PageSize)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .Select(r => new ReportDetailsDto
             {
                 Id = r.Id,
@@ -184,8 +189,8 @@ public sealed class ReportService(
         return new PagedResponse<ReportDetailsDto>
         {
             Items = items,
-            Page = query.Page,
-            PageSize = query.PageSize,
+            Page = page,
+            PageSize = pageSize,
             TotalCount = totalCount
         };
     }
@@ -195,6 +200,8 @@ public sealed class ReportService(
         ResolveReportRequest request,
         CancellationToken cancellationToken = default)
     {
+        ServiceHelpers.EnsureAdmin(currentUser);
+
         var report = await db.Reports
             .Include(r => r.User)
             .FirstOrDefaultAsync(r => r.Id == reportId, cancellationToken)
@@ -203,25 +210,14 @@ public sealed class ReportService(
         var previousStatus = report.Status;
         report.Status = request.Status;
 
-        var actorUserId = currentUser.UserId ?? 0;
-        var actorEmail = actorUserId > 0
-            ? await db.Users
-                .AsNoTracking()
-                .Where(u => u.Id == actorUserId)
-                .Select(u => u.Email)
-                .FirstOrDefaultAsync(cancellationToken)
-            : null;
-
-        db.AuditLogs.Add(new AuditLog
-        {
-            ActorUserId = actorUserId,
-            ActorEmail = actorEmail ?? string.Empty,
-            Action = "UpdateReportStatus",
-            TargetEntityType = nameof(Report),
-            TargetEntityId = report.Id.ToString(),
-            Details = $"Status changed from {previousStatus} to {request.Status}. Note: {request.ModeratorNote}",
-            OccurredAt = DateTime.UtcNow
-        });
+        await ServiceHelpers.WriteAuditLogAsync(
+            db,
+            currentUser,
+            action: "UpdateReportStatus",
+            targetEntityType: nameof(Report),
+            targetEntityId: report.Id.ToString(),
+            details: $"Status changed from {previousStatus} to {request.Status}. Note: {request.ModeratorNote}",
+            cancellationToken);
 
         await db.SaveChangesAsync(cancellationToken);
 

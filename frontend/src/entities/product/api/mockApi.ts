@@ -108,7 +108,7 @@ export async function mockFetchQuickView(
       sellerType: foundProduct.sellerType,
       isVerifiedSeller: foundProduct.sellerType !== 'fop',
       rating: 4,
-      reviewCount: 120,
+      reviewsCount: 120,
     },
   };
 }

@@ -20,16 +20,12 @@ public sealed class UserService(
     UserManager<ApplicationUser> userManager,
     ICurrentUserService currentUser) : IUserService, ISellerService
 {
-    private const int DefaultUserListingLimit = 20;
-    private const int VerifiedFopListingLimit = 200;
-    private const int CorporateListingLimit = 100000;
-
     /// <summary>
     /// Retrieves the full private profile of the currently authenticated user or company.
     /// </summary>
     public async Task<UserProfileResponse> GetMyProfileAsync(CancellationToken cancellationToken = default)
     {
-        var userId = RequireAuthenticatedUserId();
+        var userId = ServiceHelpers.RequireAuthenticatedUserId(currentUser);
         currentUser.EnsureOwner(userId);
 
         // Project user profile and aggregated counts in a single database query to avoid N+1 roundtrips.
@@ -48,7 +44,8 @@ public sealed class UserService(
             ?? throw new UnauthorizedException();
 
         var user = profileData.User;
-        var role = MapUserRole(user.RoleId);
+        var role = ServiceHelpers.MapIdToRole(user.RoleId);
+        var (defaultUserLimit, verifiedFopLimit) = await ServiceHelpers.GetListingLimitsAsync(db, cancellationToken);
 
         return new UserProfileResponse
         {
@@ -60,7 +57,7 @@ public sealed class UserService(
             IsPhoneVerified = user.PhoneNumberConfirmed,
             AvatarUrl = user.AvatarUrl,
             Role = role,
-            AccountStatus = ResolveAccountStatus(user),
+            AccountStatus = ServiceHelpers.ResolveAccountStatus(user),
             VerificationStatus = user.VerificationStatus,
             IsSoleProprietor = user.SellerType == SellerType.FOP,
             CompanyName = user.CompanyName,
@@ -71,7 +68,7 @@ public sealed class UserService(
             Rating = (double)user.Rating,
             ReviewsCount = profileData.ReviewsCount,
             ActiveListingsCount = profileData.ActiveListingsCount,
-            MaxActiveListingsLimit = ResolveListingLimit(role, user.SellerType, user.VerificationStatus),
+            MaxActiveListingsLimit = ResolveListingLimit(role, user.SellerType, user.VerificationStatus, defaultUserLimit, verifiedFopLimit),
             PreferredLanguage = user.PreferredLanguage,
             PreferredTheme = user.PreferredTheme,
             CreatedAt = ToUtcOffset(user.CreatedAt)
@@ -208,16 +205,10 @@ public sealed class UserService(
         }
 
         // Determine whether the seller is registering as a FOP (sole proprietor) or Company.
-        if (user.RoleId == 2)
-        {
-            user.SellerType = SellerType.Company;
-        }
-        else
-        {
-            user.SellerType = (request.IsSoleProprietor || taxCode.Length == 10)
-                ? SellerType.FOP
-                : SellerType.Company;
-        }
+        // Accounts with RoleId 2 are Company accounts; accounts with RoleId 3 verify as FOP.
+        user.SellerType = user.RoleId == 2
+            ? SellerType.Company
+            : SellerType.FOP;
 
         user.TaxIdentificationCode = taxCode;
 
@@ -297,48 +288,61 @@ public sealed class UserService(
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException($"Seller with ID {sellerId} was not found.");
 
-        var role = MapUserRole(sellerData.RoleId);
-        var resolvedSellerType = ResolvePublicSellerType(sellerData.RoleId, sellerData.SellerType);
+        var role = ServiceHelpers.MapIdToRole(sellerData.RoleId);
+        var resolvedSellerType = ServiceHelpers.ResolveSellerType(sellerData.RoleId == 1, sellerData.RoleId, sellerData.SellerType);
         var isVerified = sellerData.VerificationStatus == VerificationStatus.Approved || sellerData.RoleId == 1;
-        var displayName = !string.IsNullOrWhiteSpace(sellerData.CompanyName)
-            ? sellerData.CompanyName
-            : sellerData.FullName;
+        var displayName = ServiceHelpers.ResolveSellerDisplayName(sellerData.RoleId == 1, sellerData.RoleId, sellerData.CompanyName, sellerData.FullName);
 
         // Fetch active products listed by this seller in a single query with primary image and category name.
-        var sellerProducts = await db.Products
+        var rawProducts = await db.Products
             .AsNoTracking()
             .Where(p => p.SellerId == sellerId && !p.IsDeleted)
             .OrderByDescending(p => p.CreatedAt)
             .Take(20)
-            .Select(p => new ProductCardDto
+            .Select(p => new
             {
-                Id = p.Id,
-                Title = p.Title,
-                Slug = GenerateSlug(p.Title, p.Id),
+                p.Id,
+                p.Title,
                 PrimaryImageUrl = p.Images
                     .OrderBy(i => i.SortOrder)
                     .Select(i => i.FilePath)
                     .FirstOrDefault(),
-                PriceUah = p.Price,
-                Condition = p.Condition,
-                IsMarketplace = p.IsMarketplace,
-                IsInStock = p.StockQuantity > 0,
-                StockQuantity = p.StockQuantity,
-                Rating = (double)p.Rating,
-                ReviewsCount = p.ReviewsCount,
-                CategoryId = p.CategoryId,
-                CategoryName = p.Category.Name,
-                Seller = new ProductSellerSummaryDto
-                {
-                    Id = sellerData.Id,
-                    DisplayName = displayName,
-                    SellerType = resolvedSellerType,
-                    IsVerifiedSeller = isVerified,
-                    Rating = (double)sellerData.Rating,
-                    ReviewsCount = sellerData.ReviewsCount
-                }
+                p.Price,
+                p.Condition,
+                p.IsMarketplace,
+                p.StockQuantity,
+                p.Rating,
+                p.ReviewsCount,
+                p.CategoryId,
+                CategoryName = p.Category.Name
             })
             .ToListAsync(cancellationToken);
+
+        var sellerProducts = rawProducts.Select(p => new ProductCardDto
+        {
+            Id = p.Id,
+            Title = p.Title,
+            Slug = ServiceHelpers.GenerateSlug(p.Title, p.Id),
+            PrimaryImageUrl = p.PrimaryImageUrl,
+            PriceUah = p.Price,
+            Condition = p.Condition,
+            IsMarketplace = p.IsMarketplace || sellerData.RoleId == 1,
+            IsInStock = p.StockQuantity > 0,
+            StockQuantity = p.StockQuantity,
+            Rating = (double)p.Rating,
+            ReviewsCount = p.ReviewsCount,
+            CategoryId = p.CategoryId,
+            CategoryName = p.CategoryName,
+            Seller = new ProductSellerSummaryDto
+            {
+                Id = sellerData.Id,
+                DisplayName = displayName,
+                SellerType = resolvedSellerType,
+                IsVerifiedSeller = isVerified,
+                Rating = (double)sellerData.Rating,
+                ReviewsCount = sellerData.ReviewsCount
+            }
+        }).ToList();
 
         return new PublicSellerProfileResponse
         {
@@ -415,6 +419,7 @@ public sealed class UserService(
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken)
             ?? throw new UnauthorizedException();
 
+        user.AccountStatus = AccountStatus.Deactivated;
         user.LockoutEnabled = true;
         user.LockoutEnd = DateTimeOffset.MaxValue;
 
@@ -430,63 +435,26 @@ public sealed class UserService(
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private int RequireAuthenticatedUserId()
-    {
-        if (!currentUser.IsAuthenticated || currentUser.UserId is null)
-        {
-            throw new UnauthorizedException();
-        }
+    private int RequireAuthenticatedUserId() => ServiceHelpers.RequireAuthenticatedUserId(currentUser);
 
-        return currentUser.UserId.Value;
-    }
-
-    private static UserRole MapUserRole(int roleId) => roleId switch
-    {
-        1 => UserRole.Admin,
-        2 => UserRole.Company,
-        _ => UserRole.User
-    };
-
-    private static SellerType ResolvePublicSellerType(int roleId, SellerType? sellerType)
-    {
-        if (roleId == 1)
-        {
-            return SellerType.Marketplace;
-        }
-
-        if (sellerType.HasValue)
-        {
-            return sellerType.Value;
-        }
-
-        return roleId == 2 ? SellerType.Company : SellerType.Individual;
-    }
-
-    private static AccountStatus ResolveAccountStatus(ApplicationUser user)
-    {
-        if (user.LockoutEnabled && user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTimeOffset.UtcNow)
-        {
-            return user.LockoutEnd.Value >= DateTimeOffset.MaxValue.AddYears(-1)
-                ? AccountStatus.Deactivated
-                : AccountStatus.TemporarilyBlocked;
-        }
-
-        return AccountStatus.Active;
-    }
-
-    private static int ResolveListingLimit(UserRole role, SellerType? sellerType, VerificationStatus verificationStatus)
+    private static int ResolveListingLimit(
+        UserRole role,
+        SellerType? sellerType,
+        VerificationStatus verificationStatus,
+        int defaultUserLimit,
+        int verifiedFopLimit)
     {
         if (role is UserRole.Admin or UserRole.Company)
         {
-            return CorporateListingLimit;
+            return ServiceHelpers.CompanyListingLimit;
         }
 
         if (sellerType == SellerType.FOP && verificationStatus == VerificationStatus.Approved)
         {
-            return VerifiedFopListingLimit;
+            return verifiedFopLimit;
         }
 
-        return DefaultUserListingLimit;
+        return defaultUserLimit;
     }
 
     private static SocialLinksDto? BuildSocialLinks(string? telegram, string? instagram, string? facebook)
@@ -504,27 +472,6 @@ public sealed class UserService(
             Instagram = instagram,
             Facebook = facebook
         };
-    }
-
-    private static string GenerateSlug(string title, int id)
-    {
-        if (string.IsNullOrWhiteSpace(title))
-        {
-            return $"product-{id}";
-        }
-
-        var normalized = new string(title
-            .Trim()
-            .ToLowerInvariant()
-            .Select(ch => char.IsLetterOrDigit(ch) ? ch : '-')
-            .ToArray());
-
-        while (normalized.Contains("--", StringComparison.Ordinal))
-        {
-            normalized = normalized.Replace("--", "-", StringComparison.Ordinal);
-        }
-
-        return $"{normalized.Trim('-')}-{id}";
     }
 
     private static DateTimeOffset ToUtcOffset(DateTime dateTime) =>

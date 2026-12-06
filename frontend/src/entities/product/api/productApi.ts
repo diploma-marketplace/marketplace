@@ -1,34 +1,150 @@
 import { USE_MOCKS } from '@/shared/config/env';
 import { http } from '@/shared/api/http';
 import { mockFetchFacets, mockFetchProducts, mockFetchQuickView } from './mockApi';
-import type { ProductFacets, ProductQuery, ProductsPage, ProductQuickView } from '../model/types';
+import type {
+  Product,
+  ProductFacets,
+  ProductQuery,
+  ProductsPage,
+  ProductQuickView,
+  SellerType,
+  SortKey,
+} from '../model/types';
 
-function toApiParams(q: ProductQuery): URLSearchParams {
+interface ProductCardDto {
+  id: number;
+  title: string;
+  primaryImageUrl: string | null;
+  priceUah: number;
+  condition: 'New' | 'Used';
+  stockQuantity: number;
+  rating: number;
+  categoryId: number;
+  seller: { id: number; sellerType: string };
+}
+
+interface PagedDto<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+}
+
+interface CategoryNode {
+  id: number;
+  slug: string;
+  children: CategoryNode[];
+}
+
+const SORT_TO_API: Record<SortKey, string> = {
+  popular: 'Popular',
+  price_asc: 'PriceAsc',
+  price_desc: 'PriceDesc',
+  new: 'Newest',
+};
+
+const SELLER_TO_API: Record<SellerType, string> = {
+  marketplace: 'Marketplace',
+  company: 'Company',
+  fop: 'FOP',
+};
+
+const SELLER_FROM_API: Record<string, SellerType> = {
+  Marketplace: 'marketplace',
+  Company: 'company',
+  FOP: 'fop',
+  Individual: 'fop',
+  ThirdParty: 'fop',
+};
+
+let categoryIds: Promise<Map<string, number>> | null = null;
+
+function loadCategoryIds(): Promise<Map<string, number>> {
+  categoryIds ??= http<CategoryNode[]>('/categories')
+      .then((tree) => {
+        const map = new Map<string, number>();
+        const walk = (nodes: CategoryNode[]) =>
+            nodes.forEach((n) => {
+              map.set(n.slug, n.id);
+              walk(n.children);
+            });
+        walk(tree);
+        return map;
+      })
+      .catch((error: unknown) => {
+        categoryIds = null;
+        throw error;
+      });
+  return categoryIds;
+}
+
+async function resolveCategoryId(slug?: string): Promise<number | undefined> {
+  if (!slug) return undefined;
+  return (await loadCategoryIds()).get(slug);
+}
+
+function toApiParams(q: ProductQuery, categoryId?: number): URLSearchParams {
   const p = new URLSearchParams();
   if (q.q) p.set('q', q.q);
-  if (q.category) p.set('category', q.category);
-  if (q.sellers.length) p.set('seller', q.sellers.join(','));
-  if (q.brands.length) p.set('brand', q.brands.join(','));
-  if (q.conditions.length) p.set('condition', q.conditions.join(','));
-  if (q.min !== undefined) p.set('min', String(q.min));
-  if (q.max !== undefined) p.set('max', String(q.max));
-  p.set('sort', q.sort);
+  if (categoryId) p.set('categoryId', String(categoryId));
+  if (q.sellers.length === 1) p.set('sellerType', SELLER_TO_API[q.sellers[0]]);
+  if (q.conditions.length === 1) p.set('condition', q.conditions[0] === 'new' ? 'New' : 'Used');
+  if (q.min !== undefined) p.set('minPrice', String(q.min));
+  if (q.max !== undefined) p.set('maxPrice', String(q.max));
+  p.set('sortBy', SORT_TO_API[q.sort]);
   p.set('page', String(q.page));
   p.set('pageSize', String(q.pageSize));
   return p;
 }
 
-export function fetchProducts(q: ProductQuery, signal?: AbortSignal): Promise<ProductsPage> {
+const toProduct = (d: ProductCardDto): Product => ({
+  id: d.id,
+  title: d.title,
+  price: d.priceUah,
+  imageUrl: d.primaryImageUrl ?? undefined,
+  condition: d.condition === 'Used' ? 'used' : 'new',
+  stockQuantity: d.stockQuantity,
+  rating: d.rating,
+  categoryId: d.categoryId,
+  sellerId: d.seller.id,
+  sellerType: SELLER_FROM_API[d.seller.sellerType] ?? 'fop',
+});
+
+export async function fetchProducts(q: ProductQuery, signal?: AbortSignal): Promise<ProductsPage> {
   if (USE_MOCKS) return mockFetchProducts(q, signal);
-  return http<ProductsPage>(`/products?${toApiParams(q)}`, { signal });
+  const categoryId = await resolveCategoryId(q.category);
+  const r = await http<PagedDto<ProductCardDto>>(`/products?${toApiParams(q, categoryId)}`, {
+    signal,
+  });
+  return { items: r.items.map(toProduct), total: r.totalCount, page: r.page, pageSize: r.pageSize };
 }
 
-export function fetchFacets(category?: string): Promise<ProductFacets> {
+export async function fetchFacets(category?: string): Promise<ProductFacets> {
   if (USE_MOCKS) return mockFetchFacets(category);
-  return http<ProductFacets>(`/categories/${category ?? 'all'}/facets`);
+  const categoryId = await resolveCategoryId(category);
+  const base = new URLSearchParams({ page: '1', pageSize: '1' });
+  if (categoryId) base.set('categoryId', String(categoryId));
+
+  const asc = new URLSearchParams(base);
+  asc.set('sortBy', 'PriceAsc');
+  const desc = new URLSearchParams(base);
+  desc.set('sortBy', 'PriceDesc');
+
+  const [lo, hi] = await Promise.all([
+    http<PagedDto<ProductCardDto>>(`/products?${asc}`),
+    http<PagedDto<ProductCardDto>>(`/products?${desc}`),
+  ]);
+  return {
+    brands: [],
+    conditions: ['new', 'used'],
+    priceRange: {
+      min: Math.floor(lo.items[0]?.priceUah ?? 0),
+      max: Math.ceil(hi.items[0]?.priceUah ?? 0),
+    },
+  };
 }
 
 export function fetchQuickView(id: number, signal?: AbortSignal): Promise<ProductQuickView> {
   if (USE_MOCKS) return mockFetchQuickView(id, signal);
-  return http<ProductQuickView>(`/product/${id}/quick-view`);
+  return http<ProductQuickView>(`/products/${id}/quick-view`, { signal });
 }
