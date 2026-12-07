@@ -37,6 +37,7 @@
   --space-8: 64px;
 
   --font: system-ui, -apple-system, 'Inter', sans-serif;
+  --font-size-sm: 0.75rem;
   --font-size-medium: 2rem;
   --font-size-big: 7rem;
   --lineHeight: 1.5;

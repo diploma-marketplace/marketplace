@@ -1,6 +1,6 @@
 import { request } from '@/shared/api';
 
-export type UserRole = 'User' | 'Company' | 'Marketplace';
+export type UserRole = 'User' | 'Company' | 'Admin' | 'Guest';
 
 export type AccountStatus =
   | 'PendingContactVerification'
@@ -41,4 +41,5 @@ export const authApi = {
     request<AuthSession>('/auth/register', { method: 'POST', body }),
   logout: () => request<{ message: string }>('/auth/logout', { method: 'POST' }),
   me: (signal?: AbortSignal) => request<AuthSession>('/auth/me', { signal }),
+  delete: () => request<{message: string}>('/auth/delete', {method: 'DELETE'}),
 };

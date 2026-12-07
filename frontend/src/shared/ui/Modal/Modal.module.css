@@ -23,6 +23,15 @@
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
 }
 
+.md {
+  width: 480px;
+}
+
+.title {
+  margin: 0 var(--space-6) var(--space-4) 0;
+  font-size: 1.5rem;
+}
+
 .close {
   position: absolute;
   top: var(--space-2);

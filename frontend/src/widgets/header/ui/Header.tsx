@@ -36,6 +36,13 @@ export function Header() {
 
           {status === 'authenticated' && session && (
             <>
+              {session.role === 'Admin' && session && (
+                  <>
+                    <Link to="/admin" className={styles.adminTag}>
+                      Admin
+                    </Link>
+                  </>
+              )}
               <Link to="/profile" className={styles.profileLink} aria-label={t('header.profile')}>
                 <span>{session.fullName}</span>
                 {session.avatarUrl ? (

@@ -6,9 +6,13 @@ interface ModalProps {
   onClose: () => void;
   title: string;
   children: ReactNode;
+  size?: 'sm' | 'md';
+  visibleTitle?: boolean;
+  closable?: boolean;
+  closeLabel?: string;
 }
 
-export function Modal({ open, onClose, title, children }: ModalProps) {
+export function Modal({ open, onClose, title, children, size = "sm", visibleTitle = false, closable = false, closeLabel = 'Close' }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const pressStartedOnBackdrop = useRef<boolean>(false);
   const titleId = useId();
@@ -30,27 +34,32 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
   }, [open]);
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby={titleId}
-      className={styles.dialog}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onMouseDown={(event) => {
-        pressStartedOnBackdrop.current = event.target === event.currentTarget;
-      }}
-      onClick={(event) => {
-        if (pressStartedOnBackdrop.current && event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div className={styles.content}>
-        <h2 id={titleId} className="visually-hidden">
-          {title}
-        </h2>
-        {children}
-      </div>
-    </dialog>
+      <dialog
+          ref={dialogRef}
+          aria-labelledby={titleId}
+          className={styles.dialog}
+          onCancel={(event) => {
+            event.preventDefault();
+            onClose();
+          }}
+          onMouseDown={(event) => {
+            pressStartedOnBackdrop.current = event.target === event.currentTarget;
+          }}
+          onClick={(event) => {
+            if (pressStartedOnBackdrop.current && event.target === event.currentTarget) onClose();
+          }}
+      >
+        <div className={[styles.content, size === 'md' ? styles.md : ''].filter(Boolean).join(' ')}>
+          {closable && (
+              <button type="button" className={styles.close} aria-label={closeLabel} onClick={onClose}>
+                ×
+              </button>
+          )}
+          <h2 id={titleId} className={visibleTitle ? styles.title : 'visually-hidden'}>
+            {title}
+          </h2>
+          {children}
+        </div>
+      </dialog>
   );
 }

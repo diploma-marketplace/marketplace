@@ -1,0 +1,32 @@
+.page {
+    display: flex;
+    flex-direction: column;
+    padding: 0 var(--space-6);
+}
+
+.titleContainer{
+    width: 100%;
+    align-items: center;
+    padding: var(--space-2);
+}
+
+.title {
+    margin-bottom: 0;
+}
+
+.subtitle {
+    font-size: 0.9rem;
+    color: var(--color-text-muted);
+}
+
+.glance {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.glanceBtn {
+    border-radius: var(--radius-full);
+    padding: var(--space-3);
+}
