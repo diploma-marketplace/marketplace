@@ -1,0 +1,39 @@
+name: OWASP ZAP Baseline Scan
+
+on:
+  # Ручний запуск із вкладки Actions (найзручніше для перевірок після викладки)
+  workflow_dispatch:
+  # Автоматичний запуск щонеділі о 03:00 ночі (можна прибрати або змінити)
+  schedule:
+    - cron: '0 3 * * 0'
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  zap_scan:
+    runs-on: ubuntu-latest
+    name: Пасивне сканування веб-додатку
+    steps:
+      - name: Завантаження репозиторію
+        uses: actions/checkout@v4
+
+      - name: Запуск OWASP ZAP Baseline Scan
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          # Вкажіть актуальний домен вашого розгорнутого сайту
+          target: 'https://diploma-marketplace.denmarkeast.cloudapp.azure.com'
+          # Не валимо пайплайн через дрібні попередження (WARN), лише зберігаємо звіт
+          fail_action: false
+          allow_issue_writing: false
+
+      - name: Збереження HTML/Markdown звітів як артефакт
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: owasp-zap-report
+          path: |
+            report_html.html
+            report_md.md
+            report_json.json
