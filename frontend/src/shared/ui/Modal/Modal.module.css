@@ -46,3 +46,18 @@
   outline: 2px solid var(--color-button);
   outline-offset: 2px;
 }
+
+.contentWide {
+  display: flex;
+  flex-direction: column;
+  width: min(1100px, calc(100vw - 32px));
+  height: 90dvh;
+  max-height: 900px;
+  overflow: hidden;
+  box-sizing: border-box;
+  scrollbar-width: none;
+}
+
+.contentWide::-webkit-scrollbar {
+  display: none;
+}

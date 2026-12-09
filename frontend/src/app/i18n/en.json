@@ -1,8 +1,8 @@
+
 {
   "common": {
     "tryAgain": "Try again"
   },
-
   "preferences": {
     "title": "Preferences",
     "language": "Language",
@@ -21,7 +21,6 @@
     "profile": "Profile",
     "home": "Home page"
   },
-
   "catalog": {
     "seller": "Seller",
     "fromMarketplace": "From marketplace",
@@ -57,9 +56,34 @@
     "loading": "Loading…",
     "layout": "Layout",
     "loadError": "Could not load products.",
+    "tryAgain": "Try again",
     "nothingFound": "Nothing found.",
     "tryOtherFilters": "Try other filters",
     "nothingFoundFor": "Nothing found for: {{q}}",
     "clearSearch": "Clear search"
+  },
+  "cart": {
+    "title": "Shopping cart",
+    "sellerTypes": {
+      "Marketplace": "Marketplace",
+      "Company": "Company",
+      "FOP": "Sole proprietor",
+      "ThirdParty": "Third-party seller",
+      "Individual": "Private seller"
+    },
+    "loading": "Loading cart...",
+    "loadError": "Could not load your cart.",
+    "tryAgain": "Try again",
+    "empty": "Your cart is empty.",
+    "goToCatalog": "Go to catalog",
+    "clearCart": "Clear cart",
+    "clearing": "Clearing...",
+    "available": "Available",
+    "remove": "Remove",
+    "sellerSubtotal": "Seller subtotal",
+    "items": "Items",
+    "total": "Total",
+    "updateError": "Could not update the cart. Please try again.",
+    "continueShopping": "Continue shopping"
   }
 }

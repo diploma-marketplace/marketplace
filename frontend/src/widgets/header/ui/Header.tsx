@@ -4,10 +4,12 @@ import { Container, Button } from '@/shared/ui';
 import { SearchBar } from '@/features/search';
 import styles from './Header.module.css';
 import { useAuth, useAuthModal } from '@/features/auth';
+import { useCartModal } from '@/features/cart-modal';
 
 export function Header() {
   const { status, session, logout } = useAuth();
   const { openLogin, openRegister } = useAuthModal();
+  const { open } = useCartModal();
   const { t } = useTranslation();
 
   return (
@@ -23,6 +25,10 @@ export function Header() {
         </div>
 
         <nav className={styles.actions} aria-label="actions">
+          <Button variant="secondary" onClick={open}>
+            {t('header.cart')}
+          </Button>
+
           {status === 'anonymous' && (
             <>
               <Button variant="ghost" onClick={openLogin}>
@@ -46,7 +52,6 @@ export function Header() {
                   </span>
                 )}
               </Link>
-              <Button variant="secondary">{t('header.cart')}</Button>
               <Button variant="ghost" onClick={() => logout()}>
                 {t('header.logout')}
               </Button>
