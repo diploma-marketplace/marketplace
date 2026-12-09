@@ -8,7 +8,7 @@
 }
 
 .dialog::backdrop {
-  background: var(--color-component-bg);
+  background: var(--color-overlay);
 }
 
 .content {
