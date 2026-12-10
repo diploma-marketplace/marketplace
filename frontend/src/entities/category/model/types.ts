@@ -3,4 +3,5 @@ export interface Category {
   parentId?: number;
   name: string;
   slug: string;
+  children: Category[];
 }
