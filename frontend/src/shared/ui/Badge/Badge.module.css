@@ -9,6 +9,13 @@
   white-space: nowrap;
 }
 
+.sm {
+  min-width: 1.5rem;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
 .warning {
   color: var(--color-product-rating);
 }
