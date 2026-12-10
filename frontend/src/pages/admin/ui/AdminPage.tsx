@@ -1,10 +1,39 @@
 import styles from './AdminPage.module.css'
-import {Button} from "@/shared/ui";
-import {useNavigate} from "react-router-dom";
+import {type TabItem, TabPanel, Tabs} from "@/shared/ui";
+import {CategoriesTab, OverviewTab, ProductsTab, ReportsTab, UsersTab, VerificationsTab} from "@/pages/admin/ui/tabs";
+import type {ComponentType} from "react";
+import {useSearchParams} from "react-router-dom";
+
+type TabId = 'overview' | 'products' | 'categories' | 'users' | 'verifications' | 'reports';
+
+const TAB_ITEMS: TabItem<TabId>[] = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'products', label: 'Products' },
+    { id: 'categories', label: 'Categories' },
+    { id: 'users', label: 'Users' },
+    { id: 'verifications', label: 'Verifications' },
+    { id: 'reports', label: 'Reports' },
+];
+
+const TAB_COMPONENTS: Record<TabId, ComponentType> = {
+    overview: OverviewTab,
+    products: ProductsTab,
+    categories: CategoriesTab,
+    users: UsersTab,
+    verifications: VerificationsTab,
+    reports: ReportsTab,
+};
+
+function isTabId(value: string | null): value is TabId {
+    return TAB_ITEMS.some((item) => item.id === value);
+}
 
 export function AdminPage() {
-    //const tabs = ['overview', 'products', 'categories', 'users', 'verifications', 'reports']
-    const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
+
+    const tabParam = searchParams.get('tab');
+    const activeTab: TabId = isTabId(tabParam) ? tabParam : 'overview';
+    const ActiveTab = TAB_COMPONENTS[activeTab];
 
     return (
         <div className={styles.page}>
@@ -13,15 +42,17 @@ export function AdminPage() {
                 <p className={styles.subtitle}>Manage the marketplace.</p>
             </div>
 
-            <div className={styles.glance}>
-                <div>
-                    <h2 className={styles.title}>Marketplace at a glance</h2>
-                    <p className={styles.subtitle}>A clear view of today's activity</p>
-                </div>
-                <div>
-                    <Button variant="primary" className={styles.glanceBtn} onClick={() => navigate('/catalog')}>View products</Button>
-                </div>
-            </div>
+            <Tabs
+                idPrefix="admin"
+                label="Admin sections"
+                items={TAB_ITEMS}
+                value={activeTab}
+                onChange={(id) => setSearchParams({tab: id}, {replace: true})}
+            />
+
+            <TabPanel idPrefix="admin" id={activeTab}>
+                <ActiveTab/>
+            </TabPanel>
         </div>
     )
 }
