@@ -1,1 +1,3 @@
-export function ProductsTab() {}
+export function ProductsTab() {
+    return <p>Products</p>;
+}

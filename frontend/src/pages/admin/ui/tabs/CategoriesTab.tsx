@@ -1,1 +1,3 @@
-export function CategoriesTab() {}
+export function CategoriesTab() {
+    return <p>Categories</p>;
+}

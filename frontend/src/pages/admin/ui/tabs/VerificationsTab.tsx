@@ -1,1 +1,3 @@
-export function VerificationsTab() {}
+export function VerificationsTab() {
+    return <p>Verifications</p>;
+}

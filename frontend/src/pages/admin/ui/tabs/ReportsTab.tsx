@@ -1,1 +1,3 @@
-export function ReportsTab() {}
+export function ReportsTab() {
+    return <p>Reports</p>;
+}

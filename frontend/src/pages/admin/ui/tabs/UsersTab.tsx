@@ -1,1 +1,3 @@
-export function UsersTab() {}
+export function UsersTab() {
+    return <p>Users</p>;
+}
