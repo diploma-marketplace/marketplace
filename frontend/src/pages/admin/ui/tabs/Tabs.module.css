@@ -68,3 +68,27 @@
     gap: var(--space-4);
     height: 100%;
 }
+
+.sorting{
+    display: flex;
+    flex-direction: row;
+    gap: var(--space-3);
+    align-items: center;
+}
+
+.search{
+    flex-grow: 2;
+}
+
+.sortOption{
+    flex: 1
+}
+
+.resetBtn{
+    text-align: center;
+    width: fit-content;
+}
+
+.table{
+    margin: var(--space-4) 0;
+}
