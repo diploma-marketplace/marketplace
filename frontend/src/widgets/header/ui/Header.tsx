@@ -4,6 +4,7 @@ import { Container, Button } from '@/shared/ui';
 import { SearchBar } from '@/features/search';
 import styles from './Header.module.css';
 import { useAuth, useAuthModal } from '@/features/auth';
+import {ADMIN_PATH} from "@/shared/config/routes.ts";
 
 export function Header() {
   const { status, session, logout } = useAuth();
@@ -38,7 +39,7 @@ export function Header() {
             <>
               {session.role === 'Admin' && session && (
                   <>
-                    <Link to="/admin" className={styles.adminTag}>
+                    <Link to={ADMIN_PATH} className={styles.adminTag}>
                       Admin
                     </Link>
                   </>
