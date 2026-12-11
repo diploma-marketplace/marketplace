@@ -1,0 +1,62 @@
+# Викладка після злиття в main. Зараз: образи backend, міграцій і сайту з номером коміту в GHCR.
+# На сервер поки не йде: викладку додамо наступним PR.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:            # ручний запуск з вкладки Actions
+
+permissions: {}                 # права видаються кожному job окремо
+
+jobs:
+  images:
+    name: images
+    if: github.ref == 'refs/heads/main'   # ручний запуск з іншої гілки не кладе образи в GHCR
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write           # лише цей job пише в GHCR
+    # Відбитки образів (sha256): викладка йде за ними, а не за тегом — тег можна перевісити, відбиток ні
+    outputs:
+      backend: ${{ steps.push.outputs.backend }}
+      migrations: ${{ steps.push.outputs.migrations }}
+      nginx: ${{ steps.push.outputs.nginx }}
+    env:
+      REGISTRY: ghcr.io/${{ github.repository_owner }}
+      TAG: ${{ github.sha }}    # повний номер коміту: який код, такий і образ
+      SOURCE: ${{ github.server_url }}/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false   # токен не лишається в папці після checkout
+      - name: Вхід у GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      - name: Збірка і завантаження образів
+        id: push
+        run: |
+          # $1 — назва образу, далі — аргументи docker build
+          build() {
+            local name=$1; shift
+            local ref="$REGISTRY/marketplace-$name:$TAG"
+            # Мітка source звʼязує пакет у GHCR з репозиторієм
+            docker build --label "org.opencontainers.image.source=$SOURCE" -t "$ref" "$@"
+            # Відбиток беремо з власного push, а не з GHCR: так це точно наш образ
+            local digest
+            digest=$(docker push "$ref" | grep -oE 'digest: sha256:[0-9a-f]{64}' | tail -1 | cut -d' ' -f2)
+            [[ -n $digest ]] || { echo "ПОМИЛКА: немає відбитка для $ref" >&2; exit 1; }
+            echo "$name=$digest" >> "$GITHUB_OUTPUT"
+            echo "- \`$name\`: \`$REGISTRY/marketplace-$name@$digest\`" >> "$GITHUB_STEP_SUMMARY"
+          }
+          echo "### Образи для \`$TAG\`" >> "$GITHUB_STEP_SUMMARY"
+          build backend    -f backend/FutureShopBackend/Dockerfile backend
+          build migrations -f backend/FutureShopBackend/Dockerfile --target migrations backend
+          # Моки задаються тут, а не змінною GitHub: інше значення — новий коміт і новий тег
+          build nginx      --build-arg VITE_USE_MOCKS=true frontend
+      - name: Вихід з GHCR
+        if: always()
+        run: docker logout ghcr.io
