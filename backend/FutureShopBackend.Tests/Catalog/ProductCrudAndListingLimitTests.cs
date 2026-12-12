@@ -287,4 +287,56 @@ public class ProductCrudAndListingLimitTests
         var updatedInDb = await db.Products.FirstAsync(p => p.Id == 200);
         updatedInDb.IsDeleted.Should().BeTrue();
     }
+
+    [Fact]
+    public async Task CreateAndUpdateProduct_PersistsAndReturnsSku()
+    {
+        // Arrange
+        using var db = TestDbContextFactory.Create(nameof(CreateAndUpdateProduct_PersistsAndReturnsSku));
+        await TestDbContextFactory.SeedTestDataAsync(db);
+
+        var currentUserMock = new Mock<ICurrentUserService>();
+        currentUserMock.Setup(c => c.IsAuthenticated).Returns(true);
+        currentUserMock.Setup(c => c.UserId).Returns(10);
+        currentUserMock.Setup(c => c.IsAdmin).Returns(false);
+
+        var service = new CatalogService(db, currentUserMock.Object, _photoUploadServiceMock.Object);
+
+        var createRequest = new UpsertProductRequest
+        {
+            Title = "Product With SKU",
+            Sku = "  SKU-12345  ",
+            Description = "Detailed description for product with SKU.",
+            CategoryId = 1,
+            PriceUah = 1500m,
+            StockQuantity = 3,
+            ImageUrls = ["/uploads/products/sku1.jpg"]
+        };
+
+        // Act - Create
+        var created = await service.CreateProductAsync(createRequest);
+
+        // Assert - Create
+        created.Sku.Should().Be("SKU-12345");
+        var entityInDb = await db.Products.FirstAsync(p => p.Id == created.Id);
+        entityInDb.Sku.Should().Be("SKU-12345");
+
+        // Act - Update
+        var updateRequest = new UpsertProductRequest
+        {
+            Title = "Product With Updated SKU",
+            Sku = "SKU-67890",
+            Description = "Updated description for product with SKU.",
+            CategoryId = 1,
+            PriceUah = 1600m,
+            StockQuantity = 5,
+            ImageUrls = ["/uploads/products/sku1.jpg"]
+        };
+        var updated = await service.UpdateProductAsync(created.Id, updateRequest);
+
+        // Assert - Update
+        updated.Sku.Should().Be("SKU-67890");
+        entityInDb = await db.Products.FirstAsync(p => p.Id == created.Id);
+        entityInDb.Sku.Should().Be("SKU-67890");
+    }
 }

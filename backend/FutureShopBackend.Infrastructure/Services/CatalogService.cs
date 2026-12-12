@@ -199,6 +199,7 @@ public sealed class CatalogService(
             {
                 p.Id,
                 p.Title,
+                p.Sku,
                 PrimaryImageUrl = p.Images
                     .OrderBy(i => i.SortOrder)
                     .Select(i => i.FilePath)
@@ -227,6 +228,7 @@ public sealed class CatalogService(
         {
             Id = p.Id,
             Title = p.Title,
+            Sku = p.Sku,
             Slug = GenerateSlug(p.Title, p.Id),
             PrimaryImageUrl = p.PrimaryImageUrl,
             PriceUah = p.Price,
@@ -326,6 +328,7 @@ public sealed class CatalogService(
             {
                 p.Id,
                 p.Title,
+                p.Sku,
                 PrimaryImageUrl = p.Images
                     .OrderBy(i => i.SortOrder)
                     .Select(i => i.FilePath)
@@ -354,6 +357,7 @@ public sealed class CatalogService(
         {
             Id = p.Id,
             Title = p.Title,
+            Sku = p.Sku,
             Slug = GenerateSlug(p.Title, p.Id),
             PrimaryImageUrl = p.PrimaryImageUrl,
             PriceUah = p.Price,
@@ -535,6 +539,7 @@ public sealed class CatalogService(
         {
             Id = details.Id,
             Title = details.Title,
+            Sku = details.Sku,
             PriceUah = details.PriceUah,
             PreviousPriceUah = details.PreviousPriceUah,
             Condition = details.Condition,
@@ -751,6 +756,7 @@ public sealed class CatalogService(
             CategoryId = request.CategoryId,
             BrandId = request.BrandId,
             Title = request.Title.Trim(),
+            Sku = string.IsNullOrWhiteSpace(request.Sku) ? null : request.Sku.Trim(),
             Description = request.Description.Trim(),
             Price = request.PriceUah,
             StockQuantity = request.StockQuantity,
@@ -842,6 +848,7 @@ public sealed class CatalogService(
         }
 
         product.Title = request.Title.Trim();
+        product.Sku = string.IsNullOrWhiteSpace(request.Sku) ? null : request.Sku.Trim();
         product.Description = request.Description.Trim();
         product.CategoryId = request.CategoryId;
         product.BrandId = request.BrandId;
@@ -1542,6 +1549,7 @@ public sealed class CatalogService(
     {
         Id = p.Id,
         Title = p.Title,
+        Sku = p.Sku,
         Slug = GenerateSlug(p.Title, p.Id),
         PrimaryImageUrl = p.Images.OrderBy(i => i.SortOrder).Select(i => i.FilePath).FirstOrDefault(),
         PriceUah = p.Price,
@@ -1560,6 +1568,7 @@ public sealed class CatalogService(
     {
         Id = p.Id,
         Title = p.Title,
+        Sku = p.Sku,
         Slug = GenerateSlug(p.Title, p.Id),
         Description = p.Description ?? string.Empty,
         PriceUah = p.Price,

@@ -113,6 +113,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             });
 
             e.Property(p => p.Title).IsRequired().HasMaxLength(300);
+            e.Property(p => p.Sku).HasMaxLength(100);
+            e.HasIndex(p => p.Sku);
             e.Property(p => p.Description).HasColumnType("text");
             e.Property(p => p.Price).HasPrecision(12, 2);
             e.Property(p => p.Condition).HasConversion(Lower<ProductCondition>()).HasMaxLength(20)
