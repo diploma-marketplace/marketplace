@@ -27,6 +27,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<PlatformSetting> PlatformSettings => Set<PlatformSetting>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+    public DbSet<Message> Messages => Set<Message>();
 
     // Converts an Enum value to a lowercase string representation ("pending", "fop", "new", etc.)
     private static ValueConverter<TEnum, string> Lower<TEnum>() where TEnum : struct, Enum
@@ -327,6 +329,42 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
                 EnabledPaymentMethods = "TestCard,CashOnDelivery",
                 UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
             });
+        });
+
+        // ───────── CONVERSATIONS ─────────
+        b.Entity<Conversation>(e =>
+        {
+            e.ToTable("conversations");
+            e.Property(c => c.CreatedAt).HasDefaultValueSql("now()");
+            e.Property(c => c.LastMessageAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(c => new { c.ProductId, c.BuyerId, c.SellerId }).IsUnique();
+            e.HasIndex(c => c.BuyerId);
+            e.HasIndex(c => c.SellerId);
+
+            e.HasOne(c => c.Product).WithMany()
+                .HasForeignKey(c => c.ProductId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(c => c.Buyer).WithMany()
+                .HasForeignKey(c => c.BuyerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(c => c.Seller).WithMany()
+                .HasForeignKey(c => c.SellerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ───────── MESSAGES ─────────
+        b.Entity<Message>(e =>
+        {
+            e.ToTable("messages");
+            e.Property(m => m.Content).IsRequired().HasMaxLength(2000);
+            e.Property(m => m.IsRead).HasDefaultValue(false);
+            e.Property(m => m.CreatedAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(m => new { m.ConversationId, m.CreatedAt });
+            e.HasIndex(m => new { m.ConversationId, m.IsRead });
+
+            e.HasOne(m => m.Conversation).WithMany(c => c.Messages)
+                .HasForeignKey(m => m.ConversationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(m => m.Sender).WithMany()
+                .HasForeignKey(m => m.SenderId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }
