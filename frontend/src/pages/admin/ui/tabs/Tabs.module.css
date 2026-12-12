@@ -92,3 +92,16 @@
 .table{
     margin: var(--space-4) 0;
 }
+
+.flexCell{
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.fixedImage{
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-md);
+}

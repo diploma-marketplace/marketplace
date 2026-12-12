@@ -15,6 +15,7 @@ import {type Product, type ProductQuery, type SellerType, useProducts} from "@/e
 import {useState} from "react";
 import {useDebouncedValue} from "@/shared/lib";
 import {type Category, useCategories} from "@/entities/category";
+import {EditProductDrawer, ProductDrawer, DeleteProductDialog} from "@/features/admin-products";
 
 export function ProductsTab() {
     const [search, setSearch] = useState("");
@@ -22,9 +23,14 @@ export function ProductsTab() {
     const [sellerType, setSellerType] = useState<SellerType | undefined>(undefined);
     const [category, setCategory] = useState<string | undefined>(undefined);
     const [page, setPage] = useState(1);
+    const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+    const [editingId, setEditingId] = useState<number | undefined>(undefined);
+    const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
+
 
     const query: ProductQuery = {
         q: debouncedSearch,
+        category: category,
         sellers: sellerType ? [sellerType] : [],
         brands: [],
         conditions: [],
@@ -62,6 +68,12 @@ export function ProductsTab() {
         setPage(1);
     };
 
+    const handleDeleted = () => {
+        if ((products.data?.items.length ?? 0) === 1 && page > 1) {
+            setPage((p) => p - 1);
+        }
+    };
+
     const categoryNames = new Map<number, string>();
 
     const collect = (nodes: Category[]) => {
@@ -78,9 +90,9 @@ export function ProductsTab() {
             key: "product",
             header: "Product",
             cell: (row) => (
-                <div>
+                <div className={styles.flexCell}>
                     {row.imageUrl && (
-                        <img src={row.imageUrl}/>
+                        <img src={row.imageUrl} className={styles.fixedImage}/>
                     )}
                     <strong>{row.title}</strong>
                 </div>
@@ -92,11 +104,11 @@ export function ProductsTab() {
             cell: (row) => categoryNames.get(row.categoryId) ?? "-",
         },
         {
-          key: "seller",
-          header: "Seller",
-          cell: (row) => (
-              <Badge>{row.sellerType}</Badge>
-          )
+            key: "seller",
+            header: "Seller",
+            cell: (row) => (
+                <Badge>{row.sellerType}</Badge>
+            )
         },
         {
             key: "price",
@@ -117,8 +129,11 @@ export function ProductsTab() {
         {
             key: "actions",
             header: "Actions",
-            cell: () => (
-                <Button variant="ghost">Edit</Button>
+            cell: (row) => (
+                <div>
+                    <Button variant="ghost" onClick={() => setEditingId(row.id)}>Edit</Button>
+                    <Button variant="ghost" onClick={() => setDeletingProduct(row)}>Delete</Button>
+                </div>
             )
         }
     ];
@@ -132,7 +147,6 @@ export function ProductsTab() {
                     ))}
                 </div>
             )}
-
             {showAnalyticsError && <ErrorState message="Failed to load data." onRetry={() => analytics.refetch()} />}
 
             {analytics.data && (
@@ -142,7 +156,7 @@ export function ProductsTab() {
                         <p className={styles.subtitle}>Manage {analytics.data.totalActiveProductsCount} marketplace and seller listings.</p>
                     </div>
                     <div>
-                        <Button variant="primary" className={styles.glanceBtn} onClick={() => null}>+ Add marketplace product</Button>
+                        <Button variant="primary" className={styles.glanceBtn} onClick={() => setIsDrawerOpen(true)}>+ Add marketplace product</Button>
                     </div>
                 </div>
             )}
@@ -203,6 +217,13 @@ export function ProductsTab() {
                     }
                 />
             </div>
+            <ProductDrawer open={isDrawerOpen} onClose={() => setIsDrawerOpen(false)} />
+            <EditProductDrawer
+                productId={editingId}
+                open={editingId !== undefined}
+                onClose={() => setEditingId(undefined)}
+            />
+            <DeleteProductDialog product={deletingProduct} onClose={() => setDeletingProduct(null)} onDeleted={handleDeleted} />
         </div>
     )
 }
