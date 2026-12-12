@@ -64,6 +64,21 @@ namespace FutureShopBackend.Domain.Entities
         public ICollection<ProductImage> Images { get; set; } = new List<ProductImage>();
         public ICollection<ProductAttributeValue> AttributeValues { get; set; } = new List<ProductAttributeValue>();
         public ICollection<Review> Reviews { get; set; } = new List<Review>();
+        public ICollection<ProductPriceHistory> PriceHistories { get; set; } = new List<ProductPriceHistory>();
+    }
+
+    /// <summary>
+    /// Tracks historical price changes for a product when its price is updated.
+    /// </summary>
+    public class ProductPriceHistory
+    {
+        public int Id { get; set; }
+        public int ProductId { get; set; }
+        public Product Product { get; set; } = null!;
+
+        public decimal OldPrice { get; set; }
+        public decimal NewPrice { get; set; }
+        public DateTime ChangedAt { get; set; } = DateTime.UtcNow;
     }
 
     /// <summary>
