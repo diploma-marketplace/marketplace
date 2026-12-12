@@ -54,6 +54,7 @@ namespace FutureShopBackend.Domain.Entities
         public decimal Price { get; set; }
         public int StockQuantity { get; set; }
         public ProductCondition Condition { get; set; } = ProductCondition.New;
+        public ProductStatus Status { get; set; } = ProductStatus.Active;
         public bool IsMarketplace { get; set; }
         public decimal Rating { get; set; }
         public int ReviewsCount { get; set; }

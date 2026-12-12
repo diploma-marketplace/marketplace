@@ -339,4 +339,46 @@ public class ProductCrudAndListingLimitTests
         entityInDb = await db.Products.FirstAsync(p => p.Id == created.Id);
         entityInDb.Sku.Should().Be("SKU-67890");
     }
+
+    [Fact]
+    public async Task UpdateProductStatus_SupportsActiveInReviewOutOfStockAndDraft()
+    {
+        // Arrange
+        using var db = TestDbContextFactory.Create(nameof(UpdateProductStatus_SupportsActiveInReviewOutOfStockAndDraft));
+        await TestDbContextFactory.SeedTestDataAsync(db);
+
+        var currentUserMock = new Mock<ICurrentUserService>();
+        currentUserMock.Setup(c => c.IsAuthenticated).Returns(true);
+        currentUserMock.Setup(c => c.UserId).Returns(10);
+        currentUserMock.Setup(c => c.IsAdmin).Returns(false);
+
+        var service = new CatalogService(db, currentUserMock.Object, _photoUploadServiceMock.Object);
+
+        var created = await service.CreateProductAsync(new UpsertProductRequest
+        {
+            Title = "Status Test Product",
+            Description = "Testing product statuses.",
+            CategoryId = 1,
+            PriceUah = 1000m,
+            StockQuantity = 5,
+            ImageUrls = ["/uploads/products/status1.jpg"]
+        });
+
+        var statuses = new[]
+        {
+            ProductStatus.InReview,
+            ProductStatus.OutOfStock,
+            ProductStatus.Draft,
+            ProductStatus.Active
+        };
+
+        foreach (var status in statuses)
+        {
+            var result = await service.UpdateProductStatusAsync(created.Id, new UpdateProductStatusRequest { Status = status });
+            result.Status.Should().Be(status);
+
+            var entityInDb = await db.Products.FirstAsync(p => p.Id == created.Id);
+            entityInDb.Status.Should().Be(status);
+        }
+    }
 }

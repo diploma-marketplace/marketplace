@@ -15,8 +15,10 @@ public enum ProductCondition
 public enum ProductStatus
 {
     Draft,
+    InReview,
     PendingModeration,
     Active,
+    OutOfStock,
     Hidden,
     Rejected,
     Archived

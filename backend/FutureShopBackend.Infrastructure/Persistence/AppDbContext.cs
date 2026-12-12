@@ -119,6 +119,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             e.Property(p => p.Price).HasPrecision(12, 2);
             e.Property(p => p.Condition).HasConversion(Lower<ProductCondition>()).HasMaxLength(20)
                 .HasDefaultValue(ProductCondition.New);
+            e.Property(p => p.Status).HasConversion(Lower<ProductStatus>()).HasMaxLength(30)
+                .HasDefaultValue(ProductStatus.Active);
             e.Property(p => p.IsMarketplace).HasDefaultValue(false);
             e.Property(p => p.Rating).HasPrecision(3, 2).HasDefaultValue(0m);
             e.Property(p => p.ReviewsCount).HasDefaultValue(0);
