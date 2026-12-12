@@ -1,6 +1,13 @@
 import { USE_MOCKS } from '@/shared/config/env';
 import { http } from '@/shared/api/http';
-import { mockFetchFacets, mockFetchProducts, mockFetchQuickView } from './mockApi';
+import {
+  mockCreateProduct,
+  mockDeleteProduct,
+  mockFetchFacets, mockFetchProductDetails,
+  mockFetchProducts,
+  mockFetchQuickView,
+  mockUpdateProduct
+} from './mockApi';
 import type {
   Product,
   ProductFacets,
@@ -8,8 +15,9 @@ import type {
   ProductsPage,
   ProductQuickView,
   SellerType,
-  SortKey,
+  SortKey, ProductInput, ProductDetails,
 } from '../model/types';
+import {request} from "@/shared/api";
 
 interface ProductCardDto {
   id: number;
@@ -110,6 +118,18 @@ const toProduct = (d: ProductCardDto): Product => ({
   sellerType: SELLER_FROM_API[d.seller.sellerType] ?? 'fop',
 });
 
+const toBody = (i: ProductInput) => ({
+  title: i.title,
+  description: i.description,
+  categoryId: i.categoryId,
+  priceUah: i.price,
+  condition: i.condition === 'used' ? 'Used' : 'New',
+  stockQuantity: i.stockQuantity,
+  imageUrls: i.imageUrls,
+  brandId: i.brandId,
+  specifications: i.specifications,
+});
+
 export async function fetchProducts(q: ProductQuery, signal?: AbortSignal): Promise<ProductsPage> {
   if (USE_MOCKS) return mockFetchProducts(q, signal);
   const categoryId = await resolveCategoryId(q.category);
@@ -147,4 +167,49 @@ export async function fetchFacets(category?: string): Promise<ProductFacets> {
 export function fetchQuickView(id: number, signal?: AbortSignal): Promise<ProductQuickView> {
   if (USE_MOCKS) return mockFetchQuickView(id, signal);
   return http<ProductQuickView>(`/products/${id}/quick-view`, { signal });
+}
+
+interface ProductDetailsDto {
+  id: number;
+  title: string;
+  description: string;
+  categoryId: number;
+  brandId: number | null;
+  priceUah: number;
+  condition: 'New' | 'Used';
+  stockQuantity: number;
+  imageUrls: string[];
+  specifications: { attributeId: number; value: string }[];
+}
+
+export async function fetchProductDetails(id: number, signal?: AbortSignal): Promise<ProductDetails> {
+  if (USE_MOCKS) return mockFetchProductDetails(id, signal);
+  const d = await http<ProductDetailsDto>(`/products/${id}`, { signal });
+  return {
+    id: d.id,
+    title: d.title,
+    description: d.description,
+    categoryId: d.categoryId,
+    brandId: d.brandId ?? undefined,
+    price: d.priceUah,
+    condition: d.condition === 'Used' ? 'used' : 'new',
+    stockQuantity: d.stockQuantity,
+    imageUrls: d.imageUrls,
+    specifications: d.specifications.map(({ attributeId, value }) => ({ attributeId, value })),
+  };
+}
+
+export function createProduct(input: ProductInput): Promise<{id: number}> {
+  if (USE_MOCKS) return mockCreateProduct(input);
+  return request<{id: number}>('/products', {method: "POST", body: toBody(input)});
+}
+
+export function updateProduct(id: number, input: ProductInput): Promise<{id: number}> {
+  if (USE_MOCKS) return mockUpdateProduct(id, input);
+  return request<{id: number}>(`/products/${id}`, {method: "PUT", body: toBody(input)});
+}
+
+export function deleteProduct(id: number): Promise<void> {
+  if (USE_MOCKS) return mockDeleteProduct(id);
+  return request<void>(`/products/${id}`, {method: "DELETE"});
 }
