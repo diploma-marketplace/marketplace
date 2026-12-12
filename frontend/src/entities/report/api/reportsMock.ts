@@ -1,0 +1,102 @@
+import type { ReportItem } from '../model/types';
+
+export const INITIAL_MOCK_REPORTS: ReportItem[] = [
+  {
+    id: 101,
+    status: 'pending',
+    reason: 'fraud',
+    description: 'Seller asks for prepayment outside the platform and sends a fake tracking number.',
+    createdAt: '2026-12-12T18:20:00Z',
+    reporter: {
+      id: 14,
+      fullName: 'Oleksandr Kovalenko',
+      email: 'o.kovalenko@example.com',
+    },
+    target: {
+      id: 502,
+      type: 'product',
+      title: 'Apple iPhone 16 Pro Max 256GB — below market price',
+      url: '/products/502',
+    },
+    moderatorNote: null,
+  },
+  {
+    id: 102,
+    status: 'in_review',
+    reason: 'offensive_content',
+    description: 'Profanity and insults in a product review.',
+    createdAt: '2026-12-12T14:05:00Z',
+    reporter: {
+      id: 27,
+      fullName: 'TechnoSvit Plus',
+      email: 'support@technosvit.ua',
+      statusType: 'Company',
+    },
+    target: {
+      id: 89,
+      type: 'review',
+      title: 'Review #89: "The seller is completely..."',
+      url: '/products/118#review-89',
+    },
+    moderatorNote: 'Checking review text and buyer history',
+  },
+  {
+    id: 103,
+    status: 'pending',
+    reason: 'prohibited_item',
+    description: 'Listing contains restricted items.',
+    createdAt: '2026-12-11T21:40:00Z',
+    reporter: {
+      id: 31,
+      fullName: 'Maryna Lytvyn',
+      email: 'm.lytvyn@example.com',
+    },
+    target: {
+      id: 615,
+      type: 'product',
+      title: 'Special equipment set #615',
+      url: '/products/615',
+    },
+    moderatorNote: null,
+  },
+  {
+    id: 104,
+    status: 'resolved',
+    reason: 'wrong_info',
+    description: 'Incorrect specifications and package contents.',
+    createdAt: '2026-12-10T11:15:00Z',
+    updatedAt: '2026-12-10T13:00:00Z',
+    reporter: {
+      id: 19,
+      fullName: 'Ihor Shevchuk',
+      email: 'i.shevchuk@example.com',
+    },
+    target: {
+      id: 410,
+      type: 'product',
+      title: '27" 165Hz IPS Monitor',
+      url: '/products/410',
+    },
+    moderatorNote: 'Listing sent back to seller for fixes',
+  },
+  {
+    id: 105,
+    status: 'dismissed',
+    reason: 'spam',
+    description: 'Duplicate report from the same account without grounds.',
+    createdAt: '2026-12-09T09:50:00Z',
+    updatedAt: '2026-12-09T10:10:00Z',
+    reporter: {
+      id: 42,
+      fullName: 'Denys Bondar',
+      email: 'd.bondar@example.com',
+    },
+    target: {
+      id: 12,
+      type: 'company',
+      title: 'Sole Proprietor Melnyk S.V.',
+      url: '/sellers/12',
+    },
+    moderatorNote: 'No violations found',
+  },
+];
