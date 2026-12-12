@@ -1,0 +1,15 @@
+.category{
+    color: var(--color-text-muted);
+    width: fit-content;
+    padding: var(--space-1) var(--space-4);
+}
+
+.category:hover{
+    background-color: var(--color-bg);
+    border-radius: var(--radius-md);
+    transition: background-color 0.2s ease;
+}
+
+.category:active{
+    background-color: var(--color-bg);
+}
