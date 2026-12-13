@@ -37,12 +37,20 @@ const BOOLEAN_OPTIONS: SelectOption[] = [
     { value: 'false', label: 'No' },
 ];
 
-function leafOptions(nodes: Category[], path: string[] = []): { id: number; label: string }[] {
-    return nodes.flatMap((node) =>
-        node.children.length > 0
-            ? leafOptions(node.children, [...path, node.name])
-            : [{ id: node.id, label: [...path, node.name].join(' › ') }],
-    );
+interface CategoryPath {
+    id: number;
+    label: string;
+    isLeaf: boolean;
+}
+
+function categoryPaths(nodes: Category[], path: string[] = []): CategoryPath[] {
+    return nodes.flatMap((node) => {
+        const trail = [...path, node.name];
+        return [
+            { id: node.id, label: trail.join(' › '), isLeaf: node.children.length === 0 },
+            ...categoryPaths(node.children, trail),
+        ];
+    });
 }
 
 const attributeLabel = (attr: CategoryAttribute) =>
@@ -157,9 +165,19 @@ export function ProductForm({
     const categoryId = values.categoryId ? Number(values.categoryId) : undefined;
     const attributesQuery = useCategoryAttributes(categoryId);
 
+    const allCategories = useMemo(() => categoryPaths(categories.data ?? []), [categories.data]);
     const categoryOptions = useMemo(
-        () => leafOptions(categories.data ?? []).map((c) => ({ value: String(c.id), label: c.label })),
-        [categories.data],
+        () => allCategories.filter((c) => c.isLeaf).map((c) => ({ value: String(c.id), label: c.label })),
+        [allCategories],
+    );
+    const currentCategory = allCategories.find((c) => String(c.id) === values.categoryId);
+    const categoryHasSubcategories = currentCategory !== undefined && !currentCategory.isLeaf;
+    const categorySelectOptions = useMemo(
+        () =>
+            categoryHasSubcategories
+                ? [...categoryOptions, { value: String(currentCategory.id), label: `${currentCategory.label} (has subcategories)` }]
+                : categoryOptions,
+        [categoryOptions, categoryHasSubcategories, currentCategory],
     );
     const brandOptions = useMemo(
         () => (brands.data ?? []).map((b) => ({ value: String(b.id), label: b.name })),
@@ -251,7 +269,7 @@ export function ProductForm({
                         label="Category *"
                         visibleLabel
                         className={styles.pill}
-                        options={categoryOptions}
+                        options={categorySelectOptions}
                         placeholder="Select category"
                         required
                         value={values.categoryId}
@@ -268,6 +286,13 @@ export function ProductForm({
                         onChange={(e) => set('brandId', e.target.value)}
                     />
                 </div>
+
+                {categoryHasSubcategories && (
+                    <p className={styles.warning} role="status">
+                        “{currentCategory.label}” now has subcategories, so products should be listed in one of
+                        them. Choose a more specific category above.
+                    </p>
+                )}
 
                 <div className={styles.row3}>
                     <TextField

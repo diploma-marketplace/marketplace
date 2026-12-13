@@ -16,6 +16,8 @@ export interface CategoryAttribute {
     dataType: AttributeDataType;
     isRequired: boolean;
     allowedValues: string[];
+    isFilterable: boolean;
+    isComparable: boolean;
 }
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -27,10 +29,10 @@ const MOCK_BRANDS: Brand[] = [
 ];
 
 const MOCK_ATTRIBUTES: CategoryAttribute[] = [
-    { id: 1, name: 'Driver size', unit: 'mm', dataType: 'Number', isRequired: true, allowedValues: [] },
-    { id: 2, name: 'Connection', unit: null, dataType: 'Select', isRequired: true, allowedValues: ['Wired', 'Wireless'] },
-    { id: 3, name: 'Battery life', unit: 'hours', dataType: 'Number', isRequired: false, allowedValues: [] },
-    { id: 4, name: 'Noise cancelling', unit: null, dataType: 'Boolean', isRequired: false, allowedValues: [] },
+    { id: 1, name: 'Driver size', unit: 'mm', dataType: 'Number', isRequired: true, allowedValues: [], isFilterable: true, isComparable: true },
+    { id: 2, name: 'Connection', unit: null, dataType: 'Select', isRequired: true, allowedValues: ['Wired', 'Wireless'], isFilterable: true, isComparable: true },
+    { id: 3, name: 'Battery life', unit: 'hours', dataType: 'Number', isRequired: false, allowedValues: [], isFilterable: true, isComparable: true },
+    { id: 4, name: 'Noise cancelling', unit: null, dataType: 'Boolean', isRequired: false, allowedValues: [], isFilterable: true, isComparable: true },
 ];
 
 export async function fetchBrands(signal?: AbortSignal): Promise<Brand[]> {
