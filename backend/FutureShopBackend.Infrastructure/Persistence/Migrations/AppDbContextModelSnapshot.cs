@@ -739,6 +739,19 @@ namespace FutureShopBackend.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("seller_id");
 
+                    b.Property<string>("Sku")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("sku");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasDefaultValue("active")
+                        .HasColumnName("status");
+
                     b.Property<int>("StockQuantity")
                         .HasColumnType("integer")
                         .HasColumnName("stock_quantity");
@@ -760,6 +773,9 @@ namespace FutureShopBackend.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("SellerId")
                         .HasDatabaseName("ix_products_seller_id");
+
+                    b.HasIndex("Sku")
+                        .HasDatabaseName("ix_products_sku");
 
                     b.ToTable("products", null, t =>
                         {
