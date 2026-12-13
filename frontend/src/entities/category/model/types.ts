@@ -5,3 +5,9 @@ export interface Category {
   slug: string;
   children: Category[];
 }
+
+export interface CategoryInput{
+  parentId?: number;
+  name: string;
+  slug: string;
+}
