@@ -40,7 +40,7 @@ export function CategoriesTab() {
     return (
         <div className={styles.page}>
             <Tabs
-                idPrefix="admin/categories"
+                idPrefix="admin"
                 label="Admin/categories subsections"
                 items={TAB_ITEMS}
                 value={activeTab}
