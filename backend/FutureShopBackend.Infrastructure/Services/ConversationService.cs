@@ -32,7 +32,7 @@ public sealed class ConversationService(
         var totalCount = await baseQuery.CountAsync(cancellationToken);
 
         var items = await baseQuery
-            .OrderByDescending(c => c.UpdatedAt)
+            .OrderByDescending(c => c.LastMessageAt)
             .ThenByDescending(c => c.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -49,14 +49,14 @@ public sealed class ConversationService(
                     : (c.Seller.Email ?? string.Empty),
                 ProductId = c.ProductId,
                 ProductTitle = c.Product != null ? c.Product.Title : null,
-                OrderId = c.OrderId,
+                OrderId = null,
                 LastMessagePreview = c.Messages
-                    .OrderByDescending(m => m.SentAt)
+                    .OrderByDescending(m => m.CreatedAt)
                     .ThenByDescending(m => m.Id)
                     .Select(m => m.Content)
                     .FirstOrDefault(),
                 UnreadCount = c.Messages.Count(m => !m.IsRead && m.SenderId != userId),
-                UpdatedAt = new DateTimeOffset(DateTime.SpecifyKind(c.UpdatedAt, DateTimeKind.Utc))
+                UpdatedAt = new DateTimeOffset(DateTime.SpecifyKind(c.LastMessageAt, DateTimeKind.Utc))
             })
             .ToListAsync(cancellationToken);
 
@@ -96,16 +96,20 @@ public sealed class ConversationService(
             throw new NotFoundException($"Seller with ID {request.SellerId} was not found.");
         }
 
-        if (request.ProductId.HasValue)
+        if (!request.ProductId.HasValue)
         {
-            var productExists = await db.Products
-                .AsNoTracking()
-                .AnyAsync(p => p.Id == request.ProductId.Value && !p.IsDeleted, cancellationToken);
+            throw new BadRequestException("ProductId is required to start a conversation.");
+        }
 
-            if (!productExists)
-            {
-                throw new NotFoundException($"Product with ID {request.ProductId.Value} was not found.");
-            }
+        var productId = request.ProductId.Value;
+
+        var productExists = await db.Products
+            .AsNoTracking()
+            .AnyAsync(p => p.Id == productId && !p.IsDeleted, cancellationToken);
+
+        if (!productExists)
+        {
+            throw new NotFoundException($"Product with ID {productId} was not found.");
         }
 
         var now = DateTime.UtcNow;
@@ -114,8 +118,7 @@ public sealed class ConversationService(
             .FirstOrDefaultAsync(c =>
                 c.BuyerId == userId &&
                 c.SellerId == request.SellerId &&
-                c.ProductId == request.ProductId &&
-                c.OrderId == request.OrderId,
+                c.ProductId == productId,
                 cancellationToken);
 
         if (conversation is null)
@@ -124,17 +127,16 @@ public sealed class ConversationService(
             {
                 BuyerId = userId,
                 SellerId = request.SellerId,
-                ProductId = request.ProductId,
-                OrderId = request.OrderId,
+                ProductId = productId,
                 CreatedAt = now,
-                UpdatedAt = now
+                LastMessageAt = now
             };
             db.Conversations.Add(conversation);
             await db.SaveChangesAsync(cancellationToken);
         }
         else
         {
-            conversation.UpdatedAt = now;
+            conversation.LastMessageAt = now;
         }
 
         var message = new Message
@@ -143,7 +145,7 @@ public sealed class ConversationService(
             SenderId = userId,
             Content = initialMessage,
             IsRead = false,
-            SentAt = now
+            CreatedAt = now
         };
 
         db.Messages.Add(message);
@@ -165,10 +167,10 @@ public sealed class ConversationService(
                     : (c.Seller.Email ?? string.Empty),
                 ProductId = c.ProductId,
                 ProductTitle = c.Product != null ? c.Product.Title : null,
-                OrderId = c.OrderId,
+                OrderId = null,
                 LastMessagePreview = initialMessage,
                 UnreadCount = c.Messages.Count(m => !m.IsRead && m.SenderId != userId),
-                UpdatedAt = new DateTimeOffset(DateTime.SpecifyKind(c.UpdatedAt, DateTimeKind.Utc))
+                UpdatedAt = new DateTimeOffset(DateTime.SpecifyKind(c.LastMessageAt, DateTimeKind.Utc))
             })
             .FirstAsync(cancellationToken);
     }
@@ -222,7 +224,7 @@ public sealed class ConversationService(
         var totalCount = await baseQuery.CountAsync(cancellationToken);
 
         var items = await baseQuery
-            .OrderBy(m => m.SentAt)
+            .OrderBy(m => m.CreatedAt)
             .ThenBy(m => m.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -236,7 +238,7 @@ public sealed class ConversationService(
                     : (m.Sender.Email ?? string.Empty),
                 Content = m.Content,
                 IsRead = m.IsRead,
-                SentAt = new DateTimeOffset(DateTime.SpecifyKind(m.SentAt, DateTimeKind.Utc))
+                SentAt = new DateTimeOffset(DateTime.SpecifyKind(m.CreatedAt, DateTimeKind.Utc))
             })
             .ToListAsync(cancellationToken);
 
@@ -283,10 +285,10 @@ public sealed class ConversationService(
             SenderId = userId,
             Content = content,
             IsRead = false,
-            SentAt = now
+            CreatedAt = now
         };
 
-        conversation.UpdatedAt = now;
+        conversation.LastMessageAt = now;
         db.Messages.Add(message);
         await db.SaveChangesAsync(cancellationToken);
 
@@ -304,7 +306,7 @@ public sealed class ConversationService(
             SenderName = senderName,
             Content = message.Content,
             IsRead = message.IsRead,
-            SentAt = new DateTimeOffset(DateTime.SpecifyKind(message.SentAt, DateTimeKind.Utc))
+            SentAt = new DateTimeOffset(DateTime.SpecifyKind(message.CreatedAt, DateTimeKind.Utc))
         };
     }
 }
