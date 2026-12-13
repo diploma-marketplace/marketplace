@@ -3,7 +3,7 @@
     flex-direction: row;
     padding: 0 var(--space-4);
     gap: var(--space-4);
-    margin-top: var(--space-4);
+    margin: var(--space-4) 0 var(--space-4) 0;
 }
 
 .categoriesList{
@@ -13,6 +13,7 @@
     flex: 1;
     padding: 0 var(--space-4);
     border-radius: var(--radius-md);
+    height: fit-content;
 }
 
 .categoryActions{
