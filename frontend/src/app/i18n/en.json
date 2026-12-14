@@ -85,5 +85,13 @@
     "total": "Total",
     "updateError": "Could not update the cart. Please try again.",
     "continueShopping": "Continue shopping"
+    },
+
+  "wishlist": {
+    "title": "Wishlist",
+    "empty": "Your wishlist is empty.",
+    "moving": "Moving...",
+    "moveToCart": "Move to cart",
+    "remove": "Remove"
   }
 }

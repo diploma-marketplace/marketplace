@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { useQuickView } from '../api/hooks';
 import { ProductQuickView } from './ProductQuickView';
 import { useAddCartItem } from '@/entities/cart';
+import { useWishlist } from '@/entities/wishlist/model/useWishlist';
 import { Button } from '@/shared/ui';
 
 const priceFormat = new Intl.NumberFormat('uk-UA', {
@@ -27,6 +28,8 @@ export function ProductCard({ product, layout = 'grid' }: ProductCardProps) {
   const [hovered, setHovered] = useState(false);
   const { data, isLoading, isError, refetch } = useQuickView(product.id, hovered);
   const addToCart = useAddCartItem();
+  const { add, remove, isSaved } = useWishlist();
+  const saved = isSaved(product.id);
   const imageUrl = product.imageUrl ?? data?.imageUrls[0];
 
   const cardRef = useRef<HTMLDivElement>(null);
@@ -41,6 +44,14 @@ export function ProductCard({ product, layout = 'grid' }: ProductCardProps) {
       setOpenUp(spaceBelow < EXTRAS_SPACE && rect.top > EXTRAS_SPACE);
     }
     setHovered(true);
+  }
+
+  function toggleWishlist() {
+    if (saved) {
+      remove(product.id);
+    } else {
+      add(product);
+    }
   }
 
   const cls = layout === 'list' ? `${styles.card} ${styles.list}` : styles.card;
@@ -60,6 +71,16 @@ export function ProductCard({ product, layout = 'grid' }: ProductCardProps) {
         onBlur={() => setHovered(false)}
         ref={cardRef}
       >
+        <button
+          type="button"
+          className={styles.favoriteButton}
+          onClick={toggleWishlist}
+          aria-label={saved ? 'Remove from wishlist' : 'Add to wishlist'}
+          aria-pressed={saved}
+        >
+          {saved ? '♥' : '♡'}
+        </button>
+
         {imageUrl ? (
           <img className={styles.image} src={imageUrl} alt={product.title} loading="lazy" />
         ) : (
