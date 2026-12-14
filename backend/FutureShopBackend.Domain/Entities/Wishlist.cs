@@ -14,6 +14,7 @@ namespace FutureShopBackend.Domain.Entities
         public Product Product { get; set; } = null!;
 
         public decimal PriceAtAddition { get; set; }
+        public bool TrackPriceDrop { get; set; } = true;
         public DateTime CreatedAt { get; set; }
     }
 }
