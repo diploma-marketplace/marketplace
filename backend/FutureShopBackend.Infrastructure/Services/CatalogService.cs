@@ -1020,6 +1020,7 @@ public sealed class CatalogService(
         currentUser.EnsureOwner(product.SellerId);
 
         product.IsDeleted = true;
+        product.Status = ProductStatus.Archived;
 
         if (currentUser.IsAdmin)
         {
@@ -1613,7 +1614,7 @@ public sealed class CatalogService(
             .FirstOrDefault(),
         Condition = p.Condition,
         IsMarketplace = p.IsMarketplace || p.Seller.RoleId == 1,
-        Status = p.IsDeleted ? ProductStatus.Archived : p.Status,
+        Status = p.IsDeleted && p.Status == ProductStatus.Active ? ProductStatus.Archived : p.Status,
         StockQuantity = p.StockQuantity,
         Rating = (double)p.Rating,
         ReviewsCount = p.ReviewsCount,
