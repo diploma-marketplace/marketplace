@@ -202,6 +202,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             e.ToTable("wishlists");
             e.HasIndex(w => new { w.UserId, w.ProductId }).IsUnique();
             e.Property(w => w.PriceAtAddition).HasPrecision(12, 2).HasDefaultValue(0m);
+            e.Property(w => w.TrackPriceDrop).HasDefaultValue(true).HasSentinel(true);
             e.Property(w => w.CreatedAt).HasDefaultValueSql("now()");
 
             e.HasOne(w => w.User).WithMany(u => u.WishlistItems)
@@ -354,11 +355,15 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             e.Property(n => n.Message).IsRequired().HasMaxLength(1000);
             e.Property(n => n.Type).IsRequired().HasMaxLength(50);
             e.Property(n => n.RelatedEntityType).HasMaxLength(50);
+            e.Property(n => n.EventKey).HasMaxLength(120);
             e.Property(n => n.IsRead).HasDefaultValue(false);
             e.Property(n => n.CreatedAt).HasDefaultValueSql("now()");
 
             e.HasIndex(n => n.UserId);
             e.HasIndex(n => new { n.UserId, n.IsRead });
+            e.HasIndex(n => new { n.UserId, n.EventKey })
+                .IsUnique()
+                .HasFilter("event_key IS NOT NULL");
 
             e.HasOne(n => n.User).WithMany()
                 .HasForeignKey(n => n.UserId).OnDelete(DeleteBehavior.Cascade);

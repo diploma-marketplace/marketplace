@@ -17,6 +17,12 @@ namespace FutureShopBackend.Domain.Entities
         public string? RelatedEntityType { get; set; }
         public int? RelatedEntityId { get; set; }
 
+        /// <summary>
+        /// Deterministic idempotency key per user (e.g. "price-drop:{productId}:{priceHistoryId}")
+        /// preventing duplicate notifications for the same price change event.
+        /// </summary>
+        public string? EventKey { get; set; }
+
         public bool IsRead { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? ReadAt { get; set; }
