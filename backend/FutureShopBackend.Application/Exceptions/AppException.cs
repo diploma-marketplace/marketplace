@@ -47,3 +47,8 @@ public sealed class ConflictException(
     string message,
     string code = "CONFLICT")
     : AppException(409, code, message);
+
+public sealed class TooManyRequestsException(
+    string message = "Too many requests. Please try again later.",
+    string code = "RATE_LIMIT_EXCEEDED")
+    : AppException(429, code, message);
