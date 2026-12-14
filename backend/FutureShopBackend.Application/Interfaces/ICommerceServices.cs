@@ -21,7 +21,8 @@ public interface ICartService
 public interface IWishlistService
 {
     Task<PagedResponse<WishlistItemDto>> GetMyWishlistAsync(PaginationQuery query, CancellationToken cancellationToken = default);
-    Task<WishlistItemDto> AddToWishlistAsync(int productId, CancellationToken cancellationToken = default);
+    Task<WishlistItemDto> AddToWishlistAsync(int productId, bool trackPriceDrop = true, CancellationToken cancellationToken = default);
+    Task<WishlistItemDto> UpdateWishlistTrackingAsync(int productId, bool trackPriceDrop, CancellationToken cancellationToken = default);
     Task RemoveFromWishlistAsync(int productId, CancellationToken cancellationToken = default);
 }
 
