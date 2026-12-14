@@ -124,7 +124,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             e.Property(p => p.Condition).HasConversion(Lower<ProductCondition>()).HasMaxLength(20)
                 .HasDefaultValue(ProductCondition.New);
             e.Property(p => p.Status).HasConversion(Lower<ProductStatus>()).HasMaxLength(30)
-                .HasDefaultValue(ProductStatus.Active);
+                .HasDefaultValue(ProductStatus.Active)
+                .HasSentinel(ProductStatus.Active);
             e.Property(p => p.IsMarketplace).HasDefaultValue(false);
             e.Property(p => p.Rating).HasPrecision(3, 2).HasDefaultValue(0m);
             e.Property(p => p.ReviewsCount).HasDefaultValue(0);
@@ -329,6 +330,38 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
                 EnabledPaymentMethods = "TestCard,CashOnDelivery",
                 UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
             });
+        });
+
+        // ───────── PRODUCT_PRICE_HISTORIES ─────────
+        b.Entity<ProductPriceHistory>(e =>
+        {
+            e.ToTable("product_price_histories");
+            e.Property(h => h.OldPrice).HasPrecision(12, 2);
+            e.Property(h => h.NewPrice).HasPrecision(12, 2);
+            e.Property(h => h.ChangedAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(h => new { h.ProductId, h.ChangedAt });
+
+            e.HasOne(h => h.Product).WithMany(p => p.PriceHistories)
+                .HasForeignKey(h => h.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ───────── NOTIFICATIONS ─────────
+        b.Entity<Notification>(e =>
+        {
+            e.ToTable("notifications");
+            e.Property(n => n.Title).IsRequired().HasMaxLength(200);
+            e.Property(n => n.Message).IsRequired().HasMaxLength(1000);
+            e.Property(n => n.Type).IsRequired().HasMaxLength(50);
+            e.Property(n => n.RelatedEntityType).HasMaxLength(50);
+            e.Property(n => n.IsRead).HasDefaultValue(false);
+            e.Property(n => n.CreatedAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(n => n.UserId);
+            e.HasIndex(n => new { n.UserId, n.IsRead });
+
+            e.HasOne(n => n.User).WithMany()
+                .HasForeignKey(n => n.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // ───────── CONVERSATIONS ─────────
