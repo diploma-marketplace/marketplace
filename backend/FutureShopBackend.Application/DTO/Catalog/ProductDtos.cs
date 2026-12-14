@@ -115,6 +115,7 @@ public sealed record ProductCardDto
 {
     public int Id { get; init; }
     public string Title { get; init; } = string.Empty;
+    public string? Sku { get; init; }
     public string Slug { get; init; } = string.Empty;
     public string? PrimaryImageUrl { get; init; }
     public decimal PriceUah { get; init; }
@@ -137,6 +138,7 @@ public sealed record ProductDetailsResponse
 {
     public int Id { get; init; }
     public string Title { get; init; } = string.Empty;
+    public string? Sku { get; init; }
     public string Slug { get; init; } = string.Empty;
     public string Description { get; init; } = string.Empty;
     public decimal PriceUah { get; init; }
@@ -167,6 +169,7 @@ public sealed record ProductQuickViewResponse
 {
     public int Id { get; init; }
     public string Title { get; init; } = string.Empty;
+    public string? Sku { get; init; }
     public decimal PriceUah { get; init; }
     public decimal? PreviousPriceUah { get; init; }
     public ProductCondition Condition { get; init; }
@@ -252,6 +255,9 @@ public sealed record UpsertProductRequest
     [Required]
     [StringLength(200, MinimumLength = 3)]
     public required string Title { get; init; }
+
+    [StringLength(100)]
+    public string? Sku { get; init; }
 
     [Required]
     [StringLength(10000, MinimumLength = 10)]

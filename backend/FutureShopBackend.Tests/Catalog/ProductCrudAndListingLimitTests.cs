@@ -287,4 +287,169 @@ public class ProductCrudAndListingLimitTests
         var updatedInDb = await db.Products.FirstAsync(p => p.Id == 200);
         updatedInDb.IsDeleted.Should().BeTrue();
     }
+
+    [Fact]
+    public async Task CreateAndUpdateProduct_PersistsAndReturnsSku()
+    {
+        // Arrange
+        using var db = TestDbContextFactory.Create(nameof(CreateAndUpdateProduct_PersistsAndReturnsSku));
+        await TestDbContextFactory.SeedTestDataAsync(db);
+
+        var currentUserMock = new Mock<ICurrentUserService>();
+        currentUserMock.Setup(c => c.IsAuthenticated).Returns(true);
+        currentUserMock.Setup(c => c.UserId).Returns(10);
+        currentUserMock.Setup(c => c.IsAdmin).Returns(false);
+
+        var service = new CatalogService(db, currentUserMock.Object, _photoUploadServiceMock.Object);
+
+        var createRequest = new UpsertProductRequest
+        {
+            Title = "Product With SKU",
+            Sku = "  SKU-12345  ",
+            Description = "Detailed description for product with SKU.",
+            CategoryId = 1,
+            PriceUah = 1500m,
+            StockQuantity = 3,
+            ImageUrls = ["/uploads/products/sku1.jpg"]
+        };
+
+        // Act - Create
+        var created = await service.CreateProductAsync(createRequest);
+
+        // Assert - Create
+        created.Sku.Should().Be("SKU-12345");
+        var entityInDb = await db.Products.FirstAsync(p => p.Id == created.Id);
+        entityInDb.Sku.Should().Be("SKU-12345");
+
+        // Act - Update
+        var updateRequest = new UpsertProductRequest
+        {
+            Title = "Product With Updated SKU",
+            Sku = "SKU-67890",
+            Description = "Updated description for product with SKU.",
+            CategoryId = 1,
+            PriceUah = 1600m,
+            StockQuantity = 5,
+            ImageUrls = ["/uploads/products/sku1.jpg"]
+        };
+        var updated = await service.UpdateProductAsync(created.Id, updateRequest);
+
+        // Assert - Update
+        updated.Sku.Should().Be("SKU-67890");
+        entityInDb = await db.Products.FirstAsync(p => p.Id == created.Id);
+        entityInDb.Sku.Should().Be("SKU-67890");
+    }
+
+    [Fact]
+    public async Task UpdateProductStatus_SupportsActiveInReviewOutOfStockAndDraft()
+    {
+        // Arrange
+        using var db = TestDbContextFactory.Create(nameof(UpdateProductStatus_SupportsActiveInReviewOutOfStockAndDraft));
+        await TestDbContextFactory.SeedTestDataAsync(db);
+
+        var currentUserMock = new Mock<ICurrentUserService>();
+        currentUserMock.Setup(c => c.IsAuthenticated).Returns(true);
+        currentUserMock.Setup(c => c.UserId).Returns(10);
+        currentUserMock.Setup(c => c.IsAdmin).Returns(false);
+
+        var service = new CatalogService(db, currentUserMock.Object, _photoUploadServiceMock.Object);
+
+        var created = await service.CreateProductAsync(new UpsertProductRequest
+        {
+            Title = "Status Test Product",
+            Description = "Testing product statuses.",
+            CategoryId = 1,
+            PriceUah = 1000m,
+            StockQuantity = 5,
+            ImageUrls = ["/uploads/products/status1.jpg"]
+        });
+
+        var statuses = new[]
+        {
+            ProductStatus.InReview,
+            ProductStatus.OutOfStock,
+            ProductStatus.Draft,
+            ProductStatus.Active
+        };
+
+        foreach (var status in statuses)
+        {
+            var result = await service.UpdateProductStatusAsync(created.Id, new UpdateProductStatusRequest { Status = status });
+            result.Status.Should().Be(status);
+
+            var entityInDb = await db.Products.FirstAsync(p => p.Id == created.Id);
+            entityInDb.Status.Should().Be(status);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateProduct_WhenPriceChanges_RecordsPriceHistoryAndSetsPreviousPriceUah()
+    {
+        // Arrange
+        using var db = TestDbContextFactory.Create(nameof(UpdateProduct_WhenPriceChanges_RecordsPriceHistoryAndSetsPreviousPriceUah));
+        await TestDbContextFactory.SeedTestDataAsync(db);
+
+        var currentUserMock = new Mock<ICurrentUserService>();
+        currentUserMock.Setup(c => c.IsAuthenticated).Returns(true);
+        currentUserMock.Setup(c => c.UserId).Returns(10);
+        currentUserMock.Setup(c => c.IsAdmin).Returns(false);
+
+        var service = new CatalogService(db, currentUserMock.Object, _photoUploadServiceMock.Object);
+
+        var created = await service.CreateProductAsync(new UpsertProductRequest
+        {
+            Title = "Price Tracked Product",
+            Description = "Product used to test price history comparison.",
+            CategoryId = 1,
+            PriceUah = 2000m,
+            Condition = ProductCondition.New,
+            StockQuantity = 5,
+            ImageUrls = ["https://example.com/img.jpg"]
+        });
+
+        created.PreviousPriceUah.Should().BeNull();
+
+        // Act: update with a new price
+        var updated = await service.UpdateProductAsync(created.Id, new UpsertProductRequest
+        {
+            Title = "Price Tracked Product",
+            Description = "Product used to test price history comparison.",
+            CategoryId = 1,
+            PriceUah = 1500m,
+            Condition = ProductCondition.New,
+            StockQuantity = 5,
+            ImageUrls = ["https://example.com/img.jpg"]
+        });
+
+        // Assert
+        updated.PriceUah.Should().Be(1500m);
+        updated.PreviousPriceUah.Should().Be(2000m);
+
+        var historyEntries = await db.ProductPriceHistories
+            .Where(h => h.ProductId == created.Id)
+            .ToListAsync();
+        historyEntries.Should().HaveCount(1);
+        historyEntries[0].OldPrice.Should().Be(2000m);
+        historyEntries[0].NewPrice.Should().Be(1500m);
+
+        // Act: update with the same price
+        var updatedSamePrice = await service.UpdateProductAsync(created.Id, new UpsertProductRequest
+        {
+            Title = "Price Tracked Product Renamed",
+            Description = "Product used to test price history comparison.",
+            CategoryId = 1,
+            PriceUah = 1500m,
+            Condition = ProductCondition.New,
+            StockQuantity = 5,
+            ImageUrls = ["https://example.com/img.jpg"]
+        });
+
+        // Assert: no duplicate history entry created
+        updatedSamePrice.PreviousPriceUah.Should().Be(2000m);
+        (await db.ProductPriceHistories.CountAsync(h => h.ProductId == created.Id)).Should().Be(1);
+
+        var priceHistory = await service.GetProductPriceHistoryAsync(created.Id, 30);
+        priceHistory.CurrentPriceUah.Should().Be(1500m);
+        priceHistory.Points.Should().NotBeEmpty();
+    }
 }

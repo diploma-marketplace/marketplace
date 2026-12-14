@@ -199,6 +199,7 @@ public sealed class CatalogService(
             {
                 p.Id,
                 p.Title,
+                p.Sku,
                 PrimaryImageUrl = p.Images
                     .OrderBy(i => i.SortOrder)
                     .Select(i => i.FilePath)
@@ -227,6 +228,7 @@ public sealed class CatalogService(
         {
             Id = p.Id,
             Title = p.Title,
+            Sku = p.Sku,
             Slug = GenerateSlug(p.Title, p.Id),
             PrimaryImageUrl = p.PrimaryImageUrl,
             PriceUah = p.Price,
@@ -326,6 +328,7 @@ public sealed class CatalogService(
             {
                 p.Id,
                 p.Title,
+                p.Sku,
                 PrimaryImageUrl = p.Images
                     .OrderBy(i => i.SortOrder)
                     .Select(i => i.FilePath)
@@ -354,6 +357,7 @@ public sealed class CatalogService(
         {
             Id = p.Id,
             Title = p.Title,
+            Sku = p.Sku,
             Slug = GenerateSlug(p.Title, p.Id),
             PrimaryImageUrl = p.PrimaryImageUrl,
             PriceUah = p.Price,
@@ -430,6 +434,7 @@ public sealed class CatalogService(
             .Include(p => p.Category)
             .Include(p => p.Seller)
             .Include(p => p.Images)
+            .Include(p => p.PriceHistories)
             .Include(p => p.AttributeValues)
                 .ThenInclude(av => av.Attribute)
             .AsSplitQuery()
@@ -500,6 +505,7 @@ public sealed class CatalogService(
             .Include(p => p.Brand)
             .Include(p => p.Seller)
             .Include(p => p.Images)
+            .Include(p => p.PriceHistories)
             .Include(p => p.AttributeValues)
                 .ThenInclude(av => av.Attribute)
             .AsSplitQuery()
@@ -535,6 +541,7 @@ public sealed class CatalogService(
         {
             Id = details.Id,
             Title = details.Title,
+            Sku = details.Sku,
             PriceUah = details.PriceUah,
             PreviousPriceUah = details.PreviousPriceUah,
             Condition = details.Condition,
@@ -570,14 +577,25 @@ public sealed class CatalogService(
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException($"Product with ID {productId} was not found.");
 
-        var historicalPrices = await db.OrderItems
+        var cutoffDate = DateTime.UtcNow.AddDays(-periodDays);
+
+        var orderPrices = await db.OrderItems
             .AsNoTracking()
-            .Where(oi => oi.ProductId == productId && oi.Order.CreatedAt >= DateTime.UtcNow.AddDays(-periodDays))
+            .Where(oi => oi.ProductId == productId && oi.Order.CreatedAt >= cutoffDate)
             .OrderBy(oi => oi.Order.CreatedAt)
             .Select(oi => new { Date = DateOnly.FromDateTime(oi.Order.CreatedAt), Price = oi.PriceAtPurchase })
             .ToListAsync(cancellationToken);
 
-        var points = historicalPrices
+        var updatePrices = await db.ProductPriceHistories
+            .AsNoTracking()
+            .Where(h => h.ProductId == productId && h.ChangedAt >= cutoffDate)
+            .OrderBy(h => h.ChangedAt)
+            .Select(h => new { Date = DateOnly.FromDateTime(h.ChangedAt), Price = h.NewPrice })
+            .ToListAsync(cancellationToken);
+
+        var points = orderPrices
+            .Concat(updatePrices)
+            .OrderBy(h => h.Date)
             .GroupBy(h => h.Date)
             .Select(g => new PriceHistoryPointDto
             {
@@ -751,6 +769,7 @@ public sealed class CatalogService(
             CategoryId = request.CategoryId,
             BrandId = request.BrandId,
             Title = request.Title.Trim(),
+            Sku = string.IsNullOrWhiteSpace(request.Sku) ? null : request.Sku.Trim(),
             Description = request.Description.Trim(),
             Price = request.PriceUah,
             StockQuantity = request.StockQuantity,
@@ -810,6 +829,7 @@ public sealed class CatalogService(
     {
         var product = await db.Products
             .Include(p => p.Images)
+            .Include(p => p.PriceHistories)
             .Include(p => p.AttributeValues)
             .FirstOrDefaultAsync(p => p.Id == productId && !p.IsDeleted, cancellationToken)
             ?? throw new NotFoundException($"Product with ID {productId} was not found.");
@@ -841,11 +861,25 @@ public sealed class CatalogService(
             throw new BadRequestException("A product cannot have more than 10 photos.", "MAX_IMAGE_COUNT_EXCEEDED");
         }
 
+        var oldPrice = product.Price;
+        var newPrice = request.PriceUah;
+        if (oldPrice != newPrice)
+        {
+            db.ProductPriceHistories.Add(new ProductPriceHistory
+            {
+                ProductId = product.Id,
+                OldPrice = oldPrice,
+                NewPrice = newPrice,
+                ChangedAt = DateTime.UtcNow
+            });
+        }
+
         product.Title = request.Title.Trim();
+        product.Sku = string.IsNullOrWhiteSpace(request.Sku) ? null : request.Sku.Trim();
         product.Description = request.Description.Trim();
         product.CategoryId = request.CategoryId;
         product.BrandId = request.BrandId;
-        product.Price = request.PriceUah;
+        product.Price = newPrice;
         product.Condition = request.Condition;
         product.StockQuantity = request.StockQuantity;
 
@@ -908,6 +942,8 @@ public sealed class CatalogService(
             ?? throw new NotFoundException($"Product with ID {productId} was not found.");
 
         currentUser.EnsureOwner(product.SellerId);
+
+        product.Status = request.Status;
 
         if (request.Status == ProductStatus.Archived || request.Status == ProductStatus.Hidden)
         {
@@ -984,6 +1020,7 @@ public sealed class CatalogService(
         currentUser.EnsureOwner(product.SellerId);
 
         product.IsDeleted = true;
+        product.Status = ProductStatus.Archived;
 
         if (currentUser.IsAdmin)
         {
@@ -1542,9 +1579,15 @@ public sealed class CatalogService(
     {
         Id = p.Id,
         Title = p.Title,
+        Sku = p.Sku,
         Slug = GenerateSlug(p.Title, p.Id),
         PrimaryImageUrl = p.Images.OrderBy(i => i.SortOrder).Select(i => i.FilePath).FirstOrDefault(),
         PriceUah = p.Price,
+        PreviousPriceUah = p.PriceHistories
+            .OrderByDescending(h => h.ChangedAt)
+            .ThenByDescending(h => h.Id)
+            .Select(h => (decimal?)h.OldPrice)
+            .FirstOrDefault(),
         Condition = p.Condition,
         IsMarketplace = p.IsMarketplace || p.Seller.RoleId == 1,
         IsInStock = p.StockQuantity > 0,
@@ -1560,12 +1603,18 @@ public sealed class CatalogService(
     {
         Id = p.Id,
         Title = p.Title,
+        Sku = p.Sku,
         Slug = GenerateSlug(p.Title, p.Id),
         Description = p.Description ?? string.Empty,
         PriceUah = p.Price,
+        PreviousPriceUah = p.PriceHistories
+            .OrderByDescending(h => h.ChangedAt)
+            .ThenByDescending(h => h.Id)
+            .Select(h => (decimal?)h.OldPrice)
+            .FirstOrDefault(),
         Condition = p.Condition,
         IsMarketplace = p.IsMarketplace || p.Seller.RoleId == 1,
-        Status = p.IsDeleted ? ProductStatus.Archived : ProductStatus.Active,
+        Status = p.IsDeleted && p.Status == ProductStatus.Active ? ProductStatus.Archived : p.Status,
         StockQuantity = p.StockQuantity,
         Rating = (double)p.Rating,
         ReviewsCount = p.ReviewsCount,
