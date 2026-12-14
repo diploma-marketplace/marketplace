@@ -1,0 +1,28 @@
+import type { Brand } from './types';
+
+export const mockBrands: Brand[] = [
+    { id: 1, name: 'Sony', slug: 'sony', productsCount: 124, status: 'active' },
+    { id: 2, name: 'Keychron', slug: 'keychron', productsCount: 86, status: 'active' },
+    { id: 3, name: 'Samsung', slug: 'samsung', productsCount: 218, status: 'active' },
+    { id: 4, name: 'Apple', slug: 'apple', productsCount: 342, status: 'active' },
+    { id: 5, name: 'Logitech', slug: 'logitech', productsCount: 156, status: 'active' },
+    { id: 6, name: 'Bosch', slug: 'bosch', productsCount: 97, status: 'active' },
+    { id: 7, name: 'Nike', slug: 'nike', productsCount: 203, status: 'active' },
+    { id: 8, name: 'Xiaomi', slug: 'xiaomi', productsCount: 175, status: 'active' },
+    { id: 9, name: 'Adidas', slug: 'adidas', productsCount: 168, status: 'active' },
+    { id: 10, name: 'LG', slug: 'lg', productsCount: 112, status: 'active' },
+    { id: 11, name: 'Dell', slug: 'dell', productsCount: 74, status: 'active' },
+    { id: 12, name: 'HP', slug: 'hp', productsCount: 69, status: 'active' },
+    { id: 13, name: 'Asus', slug: 'asus', productsCount: 91, status: 'active' },
+    { id: 14, name: 'Lenovo', slug: 'lenovo', productsCount: 83, status: 'active' },
+    { id: 15, name: 'Razer', slug: 'razer', productsCount: 47, status: 'active' },
+    { id: 16, name: 'JBL', slug: 'jbl', productsCount: 58, status: 'active' },
+    { id: 17, name: 'Bose', slug: 'bose', productsCount: 33, status: 'active' },
+    { id: 18, name: 'Philips', slug: 'philips', productsCount: 79, status: 'active' },
+    { id: 19, name: 'Panasonic', slug: 'panasonic', productsCount: 41, status: 'inactive' },
+    { id: 20, name: 'Canon', slug: 'canon', productsCount: 36, status: 'active' },
+    { id: 21, name: 'Nikon', slug: 'nikon', productsCount: 22, status: 'inactive' },
+    { id: 22, name: 'Huawei', slug: 'huawei', productsCount: 64, status: 'active' },
+    { id: 23, name: 'Anker', slug: 'anker', productsCount: 52, status: 'active' },
+    { id: 24, name: 'Corsair', slug: 'corsair', productsCount: 0, status: 'inactive' },
+];
