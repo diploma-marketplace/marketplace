@@ -1,3 +1,4 @@
+﻿using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
@@ -6,7 +7,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FutureShopBackend.Infrastructure.Persistence.Migrations
 {
     /// <inheritdoc />
-    public partial class AddNotificationsTable : Migration
+    public partial class AddNotificationsAndPriceHistory : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -38,6 +39,28 @@ namespace FutureShopBackend.Infrastructure.Persistence.Migrations
                         onDelete: ReferentialAction.Cascade);
                 });
 
+            migrationBuilder.CreateTable(
+                name: "product_price_histories",
+                columns: table => new
+                {
+                    id = table.Column<int>(type: "integer", nullable: false)
+                        .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                    product_id = table.Column<int>(type: "integer", nullable: false),
+                    old_price = table.Column<decimal>(type: "numeric(12,2)", precision: 12, scale: 2, nullable: false),
+                    new_price = table.Column<decimal>(type: "numeric(12,2)", precision: 12, scale: 2, nullable: false),
+                    changed_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false, defaultValueSql: "now()")
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_product_price_histories", x => x.id);
+                    table.ForeignKey(
+                        name: "fk_product_price_histories_products_product_id",
+                        column: x => x.product_id,
+                        principalTable: "products",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
             migrationBuilder.CreateIndex(
                 name: "ix_notifications_user_id",
                 table: "notifications",
@@ -47,6 +70,11 @@ namespace FutureShopBackend.Infrastructure.Persistence.Migrations
                 name: "ix_notifications_user_id_is_read",
                 table: "notifications",
                 columns: new[] { "user_id", "is_read" });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_product_price_histories_product_id_changed_at",
+                table: "product_price_histories",
+                columns: new[] { "product_id", "changed_at" });
         }
 
         /// <inheritdoc />
@@ -54,6 +82,9 @@ namespace FutureShopBackend.Infrastructure.Persistence.Migrations
         {
             migrationBuilder.DropTable(
                 name: "notifications");
+
+            migrationBuilder.DropTable(
+                name: "product_price_histories");
         }
     }
 }
