@@ -1,3 +1,4 @@
+﻿using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
@@ -6,7 +7,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FutureShopBackend.Infrastructure.Persistence.Migrations
 {
     /// <inheritdoc />
-    public partial class AddConversationsAndMessagesTables : Migration
+    public partial class AddConversationsAndMessages : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -101,6 +102,11 @@ namespace FutureShopBackend.Infrastructure.Persistence.Migrations
                 name: "ix_messages_conversation_id_is_read",
                 table: "messages",
                 columns: new[] { "conversation_id", "is_read" });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_messages_sender_id",
+                table: "messages",
+                column: "sender_id");
         }
 
         /// <inheritdoc />
