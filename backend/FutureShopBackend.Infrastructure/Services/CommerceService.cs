@@ -275,6 +275,7 @@ public sealed class CommerceService(
             {
                 w.ProductId,
                 w.PriceAtAddition,
+                w.TrackPriceDrop,
                 w.CreatedAt,
                 ProductTitle = w.Product.Title,
                 PrimaryImageUrl = w.Product.Images
@@ -306,6 +307,7 @@ public sealed class CommerceService(
             ProductId = w.ProductId,
             PriceAtAdditionUah = w.PriceAtAddition > 0 ? w.PriceAtAddition : w.CurrentPrice,
             CurrentPriceUah = w.CurrentPrice,
+            TrackPriceDrop = w.TrackPriceDrop,
             AddedAt = new DateTimeOffset(DateTime.SpecifyKind(w.CreatedAt, DateTimeKind.Utc)),
             Product = new ProductCardDto
             {
@@ -344,10 +346,12 @@ public sealed class CommerceService(
     }
 
     /// <summary>
-    /// Saves a product to the authenticated buyer's wishlist and records its price at addition.
+    /// Saves a product to the authenticated buyer's wishlist, records its price at addition,
+    /// and configures whether price-drop notifications are enabled.
     /// </summary>
     public async Task<WishlistItemDto> AddToWishlistAsync(
         int productId,
+        bool trackPriceDrop = true,
         CancellationToken cancellationToken = default)
     {
         var userId = RequireAuthenticatedUserId();
@@ -372,12 +376,56 @@ public sealed class CommerceService(
                 UserId = userId,
                 ProductId = productId,
                 PriceAtAddition = product.Price,
+                TrackPriceDrop = trackPriceDrop,
                 CreatedAt = DateTime.UtcNow
             };
             db.Wishlists.Add(existing);
             await db.SaveChangesAsync(cancellationToken);
         }
+        else if (existing.TrackPriceDrop != trackPriceDrop)
+        {
+            existing.TrackPriceDrop = trackPriceDrop;
+            await db.SaveChangesAsync(cancellationToken);
+        }
 
+        return await BuildWishlistItemDtoAsync(product, existing, cancellationToken);
+    }
+
+    /// <summary>
+    /// Enables or disables price-drop notifications for a product already saved in the buyer's wishlist.
+    /// </summary>
+    public async Task<WishlistItemDto> UpdateWishlistTrackingAsync(
+        int productId,
+        bool trackPriceDrop,
+        CancellationToken cancellationToken = default)
+    {
+        var userId = RequireAuthenticatedUserId();
+        currentUser.EnsureOwner(userId);
+
+        var wishlistItem = await db.Wishlists
+            .FirstOrDefaultAsync(w => w.UserId == userId && w.ProductId == productId, cancellationToken)
+            ?? throw new NotFoundException($"Product with ID {productId} was not found in your wishlist.");
+
+        var product = await db.Products
+            .AsNoTracking()
+            .Where(p => p.Id == productId && !p.IsDeleted)
+            .Include(p => p.Category)
+            .Include(p => p.Seller)
+            .Include(p => p.Images)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new NotFoundException($"Product with ID {productId} was not found.");
+
+        wishlistItem.TrackPriceDrop = trackPriceDrop;
+        await db.SaveChangesAsync(cancellationToken);
+
+        return await BuildWishlistItemDtoAsync(product, wishlistItem, cancellationToken);
+    }
+
+    private async Task<WishlistItemDto> BuildWishlistItemDtoAsync(
+        Product product,
+        WishlistItem wishlistItem,
+        CancellationToken cancellationToken)
+    {
         var sellerReviewsCount = await db.Reviews
             .AsNoTracking()
             .CountAsync(r => r.SellerId == product.Seller.Id || (r.Product != null && r.Product.SellerId == product.Seller.Id), cancellationToken);
@@ -385,9 +433,10 @@ public sealed class CommerceService(
         return new WishlistItemDto
         {
             ProductId = product.Id,
-            PriceAtAdditionUah = existing.PriceAtAddition > 0 ? existing.PriceAtAddition : product.Price,
+            PriceAtAdditionUah = wishlistItem.PriceAtAddition > 0 ? wishlistItem.PriceAtAddition : product.Price,
             CurrentPriceUah = product.Price,
-            AddedAt = new DateTimeOffset(DateTime.SpecifyKind(existing.CreatedAt, DateTimeKind.Utc)),
+            TrackPriceDrop = wishlistItem.TrackPriceDrop,
+            AddedAt = new DateTimeOffset(DateTime.SpecifyKind(wishlistItem.CreatedAt, DateTimeKind.Utc)),
             Product = new ProductCardDto
             {
                 Id = product.Id,

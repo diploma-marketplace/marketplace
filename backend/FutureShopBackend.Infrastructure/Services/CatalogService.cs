@@ -17,7 +17,8 @@ namespace FutureShopBackend.Infrastructure.Services;
 public sealed class CatalogService(
     AppDbContext db,
     ICurrentUserService currentUser,
-    IPhotoUploadService photoUploadService) : IProductService, ICategoryService
+    IPhotoUploadService photoUploadService,
+    IPriceDropNotificationService? priceDropNotificationService = null) : IProductService, ICategoryService
 {
     public const int DefaultUserListingLimit = 20;
     public const int VerifiedFopListingLimit = 200;
@@ -863,15 +864,17 @@ public sealed class CatalogService(
 
         var oldPrice = product.Price;
         var newPrice = request.PriceUah;
+        ProductPriceHistory? priceHistoryEntry = null;
         if (oldPrice != newPrice)
         {
-            db.ProductPriceHistories.Add(new ProductPriceHistory
+            priceHistoryEntry = new ProductPriceHistory
             {
                 ProductId = product.Id,
                 OldPrice = oldPrice,
                 NewPrice = newPrice,
                 ChangedAt = DateTime.UtcNow
-            });
+            };
+            db.ProductPriceHistories.Add(priceHistoryEntry);
         }
 
         product.Title = request.Title.Trim();
@@ -925,6 +928,20 @@ public sealed class CatalogService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+
+        // Trigger deduplicated price-drop notifications and emails when the price decreases.
+        if (priceHistoryEntry is not null && newPrice < oldPrice && priceDropNotificationService is not null)
+        {
+            await priceDropNotificationService.NotifyPriceDropAsync(
+                product.Id,
+                product.Title,
+                product.SellerId,
+                oldPrice,
+                newPrice,
+                priceHistoryEntry.Id,
+                cancellationToken);
+        }
+
         return await GetProductByIdAsync(product.Id, cancellationToken);
     }
 
