@@ -1,0 +1,5 @@
+# Користувач deploy (GitHub Actions) може від root лише запустити скрипт викладки, без аргументів і без пароля.
+# Дані викладки скрипт бере з SSH_ORIGINAL_COMMAND і сам їх перевіряє.
+# Встановлення: sudo visudo -cf infra/sudoers/marketplace-deploy && sudo install -m 440 infra/sudoers/marketplace-deploy /etc/sudoers.d/
+Defaults!/usr/local/sbin/marketplace-deploy env_keep += "SSH_ORIGINAL_COMMAND"
+deploy ALL=(root) NOPASSWD: /usr/local/sbin/marketplace-deploy ""
