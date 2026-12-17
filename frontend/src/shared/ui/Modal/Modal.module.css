@@ -55,3 +55,23 @@
   outline: 2px solid var(--color-button);
   outline-offset: 2px;
 }
+
+.lg { width: 640px; }
+
+.content.form {
+  padding: var(--space-6);
+  background: var(--color-product-bg);
+  border-radius: var(--radius-big);
+}
+
+.form .title {
+  margin: 0 var(--space-7) var(--space-5) 0;
+}
+
+.form .close {
+  top: var(--space-6);
+  right: var(--space-6);
+  display: grid;
+  place-items: center;
+  color: var(--color-text);
+}

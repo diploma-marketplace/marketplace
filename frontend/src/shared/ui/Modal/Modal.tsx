@@ -6,13 +6,22 @@ interface ModalProps {
   onClose: () => void;
   title: string;
   children: ReactNode;
-  size?: 'sm' | 'md';
+  size?: 'sm' | 'md' | 'lg';
+  variant?: 'default' | 'form';
   visibleTitle?: boolean;
   closable?: boolean;
   closeLabel?: string;
 }
 
-export function Modal({ open, onClose, title, children, size = "sm", visibleTitle = false, closable = false, closeLabel = 'Close' }: ModalProps) {
+function CloseIcon() {
+  return (
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" fill="none" />
+      </svg>
+  );
+}
+
+export function Modal({ open, onClose, title, children, size = "sm", variant = 'default', visibleTitle = false, closable = false, closeLabel = 'Close' }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const pressStartedOnBackdrop = useRef<boolean>(false);
   const titleId = useId();
@@ -49,10 +58,15 @@ export function Modal({ open, onClose, title, children, size = "sm", visibleTitl
             if (pressStartedOnBackdrop.current && event.target === event.currentTarget) onClose();
           }}
       >
-        <div className={[styles.content, size === 'md' ? styles.md : ''].filter(Boolean).join(' ')}>
+        <div className={[
+          styles.content,
+          size === 'md' ? styles.md : '',
+          size === 'lg' ? styles.lg : '',
+          variant === 'form' ? styles.form : '',
+        ].filter(Boolean).join(' ')}>
           {closable && (
               <button type="button" className={styles.close} aria-label={closeLabel} onClick={onClose}>
-                ×
+                {variant === 'form' ? <CloseIcon /> : '×'}
               </button>
           )}
           <h2 id={titleId} className={visibleTitle ? styles.title : 'visually-hidden'}>
