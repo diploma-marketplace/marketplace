@@ -5,8 +5,8 @@ export interface Brand {
     name: string;
     slug: string;
     logoUrl?: string | null;
-    productsCount: number;
-    status: BrandStatus;
+    productsCount?: number;
+    status?: BrandStatus;
 }
 
 export interface BrandInput {

@@ -70,8 +70,5 @@ export async function mockDeleteBrand(id: number) {
     await delay(300);
     const i = mockBrands.findIndex((b) => b.id === id);
     if (i === -1) throw notFound('Brand');
-    if (mockBrands[i].productsCount > 0) {
-        throw new ApiError(400, 'BRAND_NOT_EMPTY', 'Cannot delete a brand that has linked products.');
-    }
     mockBrands.splice(i, 1);
 }
