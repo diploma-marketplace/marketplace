@@ -29,6 +29,7 @@ export interface ProductDetails {
   stockQuantity: number;
   imageUrls: string[];
   specifications: { attributeId: number; value: string }[];
+  tags: string[];
 }
 
 export interface ProductInput {
@@ -41,6 +42,7 @@ export interface ProductInput {
   imageUrls: string[];
   brandId?: number;
   specifications: { attributeId: number; value: string }[];
+  tags: string[];
 }
 
 export interface ProductQuery {

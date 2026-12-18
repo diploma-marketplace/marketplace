@@ -29,6 +29,7 @@ export interface ProductFormValues {
     stock: string;
     specs: Record<number, string>;
     photos: Photo[];
+    tags: string[];
 }
 
 export const emptyValues: ProductFormValues = {
@@ -41,6 +42,7 @@ export const emptyValues: ProductFormValues = {
     stock: '0',
     specs: {},
     photos: [],
+    tags: [],
 };
 
 export function toFormValues(product: ProductDetails): ProductFormValues {
@@ -54,6 +56,7 @@ export function toFormValues(product: ProductDetails): ProductFormValues {
         stock: String(product.stockQuantity),
         specs: Object.fromEntries(product.specifications.map((s) => [s.attributeId, s.value])),
         photos: [...product.imageUrls],
+        tags: [...product.tags],
     };
 }
 
@@ -65,6 +68,7 @@ export interface FormErrors {
     stock?: string;
     photos?: string;
     specs?: Record<number, string>;
+    tags?: string[];
 }
 
 const parsePrice = (raw: string) => Number(raw.trim().replace(',', '.'));
@@ -130,5 +134,6 @@ export function toPublishInput(values: ProductFormValues, attributes: CategoryAt
         condition: values.condition,
         stockQuantity: Number(values.stock),
         specifications,
+        tags: values.tags,
     };
 }

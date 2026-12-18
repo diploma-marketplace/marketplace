@@ -128,6 +128,7 @@ const toBody = (i: ProductInput) => ({
   imageUrls: i.imageUrls,
   brandId: i.brandId,
   specifications: i.specifications,
+  tags: i.tags,
 });
 
 export async function fetchProducts(q: ProductQuery, signal?: AbortSignal): Promise<ProductsPage> {
@@ -180,6 +181,7 @@ interface ProductDetailsDto {
   stockQuantity: number;
   imageUrls: string[];
   specifications: { attributeId: number; value: string }[];
+  tags: string[];
 }
 
 export async function fetchProductDetails(id: number, signal?: AbortSignal): Promise<ProductDetails> {
@@ -196,6 +198,7 @@ export async function fetchProductDetails(id: number, signal?: AbortSignal): Pro
     stockQuantity: d.stockQuantity,
     imageUrls: d.imageUrls,
     specifications: d.specifications.map(({ attributeId, value }) => ({ attributeId, value })),
+    tags: d.tags
   };
 }
 
