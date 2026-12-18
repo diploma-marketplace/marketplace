@@ -3,6 +3,9 @@ import styles from './ProductCard.module.css';
 import { useRef, useState } from 'react';
 import { useQuickView } from '../api/hooks';
 import { ProductQuickView } from './ProductQuickView';
+import { useAddCartItem } from '@/entities/cart';
+import { useWishlist } from '@/entities/wishlist/model/useWishlist';
+import { Button } from '@/shared/ui';
 
 const priceFormat = new Intl.NumberFormat('uk-UA', {
   style: 'currency',
@@ -24,6 +27,9 @@ interface ProductCardProps {
 export function ProductCard({ product, layout = 'grid' }: ProductCardProps) {
   const [hovered, setHovered] = useState(false);
   const { data, isLoading, isError, refetch } = useQuickView(product.id, hovered);
+  const addToCart = useAddCartItem();
+  const { add, remove, isSaved } = useWishlist();
+  const saved = isSaved(product.id);
   const imageUrl = product.imageUrl ?? data?.imageUrls[0];
 
   const cardRef = useRef<HTMLDivElement>(null);
@@ -40,7 +46,16 @@ export function ProductCard({ product, layout = 'grid' }: ProductCardProps) {
     setHovered(true);
   }
 
+  function toggleWishlist() {
+    if (saved) {
+      remove(product.id);
+    } else {
+      add(product);
+    }
+  }
+
   const cls = layout === 'list' ? `${styles.card} ${styles.list}` : styles.card;
+
   return (
     <div className={styles.slot}>
       <div
@@ -56,11 +71,22 @@ export function ProductCard({ product, layout = 'grid' }: ProductCardProps) {
         onBlur={() => setHovered(false)}
         ref={cardRef}
       >
+        <button
+          type="button"
+          className={styles.favoriteButton}
+          onClick={toggleWishlist}
+          aria-label={saved ? 'Remove from wishlist' : 'Add to wishlist'}
+          aria-pressed={saved}
+        >
+          {saved ? '♥' : '♡'}
+        </button>
+
         {imageUrl ? (
           <img className={styles.image} src={imageUrl} alt={product.title} loading="lazy" />
         ) : (
           <div className={styles.image} aria-hidden="true" />
         )}
+
         <div className={styles.info}>
           <h3 className={styles.title}>{product.title}</h3>
           <p className={styles.meta}>
@@ -70,9 +96,38 @@ export function ProductCard({ product, layout = 'grid' }: ProductCardProps) {
           </p>
           <p className={styles.price}>{priceFormat.format(product.price)}</p>
           <span className={styles.badge}>{SELLER_LABEL[product.sellerType]}</span>
+
+          <Button
+            variant="primary"
+            disabled={product.stockQuantity <= 0 || addToCart.isPending}
+            onClick={() =>
+              addToCart.mutate({
+                productId: product.id,
+                quantity: 1,
+              })
+            }
+          >
+            {product.stockQuantity <= 0
+              ? 'Out of stock'
+              : addToCart.isPending
+                ? 'Adding...'
+                : addToCart.isSuccess
+                  ? 'Added'
+                  : 'Add to cart'}
+          </Button>
+
+          {addToCart.isError && (
+            <p role="alert">Could not add product to cart.</p>
+          )}
         </div>
+
         <div className={styles.extras}>
-          <ProductQuickView data={data} isLoading={isLoading} isError={isError} refetch={refetch} />
+          <ProductQuickView
+            data={data}
+            isLoading={isLoading}
+            isError={isError}
+            refetch={refetch}
+          />
         </div>
       </article>
     </div>
