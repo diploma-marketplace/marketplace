@@ -3,6 +3,7 @@ using FutureShopBackend.Application.DTO.Common;
 using FutureShopBackend.Application.DTO.Users;
 using FutureShopBackend.Application.Exceptions;
 using FutureShopBackend.Application.Interfaces;
+using FutureShopBackend.Application.Validation;
 using FutureShopBackend.Domain.Entities;
 using FutureShopBackend.Domain.Enums;
 using FutureShopBackend.Infrastructure.Persistence;
@@ -205,17 +206,17 @@ public sealed class UserService(
         var taxCode = request.TaxIdentificationCode.Trim();
         if (sellerType == SellerType.FOP)
         {
-            if (taxCode.Length != 10 || !taxCode.All(char.IsDigit))
+            if (!TaxCodeValidator.IsValidRnokpp(taxCode))
             {
                 throw new BadRequestException(
-                    "RNOKPP for FOP must contain exactly 10 digits.",
+                    "RNOKPP for FOP must be a valid 10-digit code.",
                     "INVALID_TAX_CODE");
             }
         }
-        else if (taxCode.Length != 8 || !taxCode.All(char.IsDigit))
+        else if (!TaxCodeValidator.IsValidEdrpou(taxCode))
         {
             throw new BadRequestException(
-                "EDRPOU for Company must contain exactly 8 digits.",
+                "EDRPOU for Company must be a valid 8-digit code.",
                 "INVALID_TAX_CODE");
         }
 

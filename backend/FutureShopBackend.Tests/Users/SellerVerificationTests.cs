@@ -46,7 +46,7 @@ public class SellerVerificationTests
         {
             IsSoleProprietor = true,
             LegalEntityName = "ФОП Іваненко Іван Іванович",
-            TaxIdentificationCode = "1234567890",
+            TaxIdentificationCode = "1234567899",
             LegalAddress = "м. Київ, вул. Хрещатик, 1",
             BankIban = "UA213223130000026007233566001"
         };
@@ -56,7 +56,7 @@ public class SellerVerificationTests
 
         // Assert
         response.UserId.Should().Be(10);
-        response.TaxIdentificationCode.Should().Be("1234567890");
+        response.TaxIdentificationCode.Should().Be("1234567899");
         response.LegalEntityName.Should().Be("ФОП Іваненко Іван Іванович");
         response.LegalAddress.Should().Be("м. Київ, вул. Хрещатик, 1");
         response.BankIban.Should().Be("UA213223130000026007233566001");
@@ -65,7 +65,7 @@ public class SellerVerificationTests
         var user = await db.Users.FindAsync(10);
         user.Should().NotBeNull();
         user!.SellerType.Should().Be(SellerType.FOP);
-        user.TaxIdentificationCode.Should().Be("1234567890");
+        user.TaxIdentificationCode.Should().Be("1234567899");
         user.CompanyName.Should().Be("ФОП Іваненко Іван Іванович");
         user.Address.Should().Be("м. Київ, вул. Хрещатик, 1");
         user.BankIban.Should().Be("UA213223130000026007233566001");
@@ -79,6 +79,7 @@ public class SellerVerificationTests
     [InlineData("12345678901")]
     [InlineData("123456789012")]
     [InlineData("12345abcde")]
+    [InlineData("1234567890")]
     public async Task SubmitVerificationAsync_ForFopWithInvalidRnokpp_ThrowsBadRequest(string invalidCode)
     {
         // Arrange
@@ -151,6 +152,7 @@ public class SellerVerificationTests
     [InlineData("123456789")]
     [InlineData("1234567890")]
     [InlineData("1234abcd")]
+    [InlineData("12345679")]
     public async Task SubmitVerificationAsync_ForCompanyWithInvalidEdrpou_ThrowsBadRequest(string invalidCode)
     {
         // Arrange
@@ -198,7 +200,7 @@ public class SellerVerificationTests
         {
             IsSoleProprietor = true,
             LegalEntityName = name,
-            TaxIdentificationCode = "1234567890",
+            TaxIdentificationCode = "1234567899",
             LegalAddress = address,
             BankIban = iban
         };

@@ -176,7 +176,7 @@ public sealed record SubmitSellerVerificationRequest
 
     /// <summary>RNOKPP (for FOP, 10 digits) or EDRPOU (for Company, 8 digits) registration number.</summary>
     [Required]
-    [StringLength(16, MinimumLength = 8)]
+    [RegularExpression(@"^(\d{8}|\d{10})$", ErrorMessage = "Tax identification code must contain 8 digits (EDRPOU) or 10 digits (RNOKPP).")]
     public required string TaxIdentificationCode { get; init; }
 
     /// <summary>Registered legal address.</summary>
