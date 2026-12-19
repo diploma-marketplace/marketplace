@@ -17,9 +17,10 @@ interface ConfirmDialogProps {
     closeLabel?: string;
     onConfirm: () => void;
     onClose: () => void;
+    variant?: 'default' | 'form'
 }
 
-export function ConfirmDialog({open, title, description, children, confirmLabel, cancelLabel, tone = 'default', isPending = false, confirmDisabled = false, error, closeLabel, onConfirm, onClose}: ConfirmDialogProps) {
+export function ConfirmDialog({open, title, description, children, confirmLabel, cancelLabel, tone = 'default', isPending = false, confirmDisabled = false, error, closeLabel, onConfirm, onClose, variant = 'default'}: ConfirmDialogProps) {
     const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         onConfirm();
@@ -34,6 +35,7 @@ export function ConfirmDialog({open, title, description, children, confirmLabel,
             visibleTitle
             closable
             closeLabel={closeLabel}
+            variant={variant}
         >
             {open && (
                 <form className={styles.form} onSubmit={handleSubmit}>
