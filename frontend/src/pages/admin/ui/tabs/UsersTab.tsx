@@ -1,3 +1,180 @@
+import styles from './Tabs.module.css'
+import {Badge, Button, Select, Table, type TableColumn, TableFooter, TextField} from "@/shared/ui";
+import {useState} from "react";
+import {useDebouncedValue} from "@/shared/lib";
+import {type AccountStatus, type AdminUser, type UserRole, type UsersQuery, useUsers} from "@/entities/users";
+
 export function UsersTab() {
-    return <p>Users</p>;
+    const [search, setSearch] = useState("");
+    const debouncedSearch = useDebouncedValue(search)
+    const [role, setRole] = useState<UserRole | undefined>(undefined);
+    const [status, setStatus] = useState<AccountStatus | undefined>(undefined);
+    const [page, setPage] = useState(1);
+    //const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+    const [/*editingId*/, setEditingId] = useState<number | undefined>(undefined);
+
+    const dateFormat = new Intl.DateTimeFormat('en-US', {
+        month: 'short',
+        day: '2-digit',
+        year: 'numeric',
+    });
+
+    const query: UsersQuery = {
+        search: debouncedSearch,
+        role: role,
+        status: status,
+        page: page,
+        pageSize: 6,
+    }
+
+    const {isPending, data} = useUsers(query);
+
+    const handleSearch = (value: string) => {
+        setSearch(value);
+        setPage(1);
+    };
+
+    const handleRole = (value: string) => {
+        setRole(value === "" ? undefined : (value as UserRole));
+        setPage(1);
+    }
+
+    const handleStatus = (value: string) => {
+        setStatus(value === "" ? undefined : value as AccountStatus);
+        setPage(1);
+    }
+
+    const handleReset = () => {
+        setSearch("");
+        setRole(undefined);
+        setStatus(undefined);
+        setPage(1);
+    };
+
+    const columns: TableColumn<AdminUser>[] = [
+        {
+            key: "user",
+            header: "User",
+            cell: (row) => (
+                <div className={styles.userCell}>
+                    <div className={styles.userAvatar}>{/* <img> once avatars exist, initials until then */}</div>
+                    <span className={styles.userName}>{row.fullName}</span>
+                    <span className={styles.userEmail}>{row.email}</span>
+                </div>
+            ),
+        },
+        {
+            key: "role",
+            header: "Role",
+            cell: (row) => (
+                <Badge>{row.role}</Badge>
+            )
+        },
+        {
+            key: "verification",
+            header: "Verification",
+            cell: (row) => (
+                <Badge>{row.verificationStatus}</Badge>
+            )
+        },
+        {
+            key: "status",
+            header: "Status",
+            align: "start",
+            cell: (row) => (
+                <Badge>{row.accountStatus}</Badge>
+            )
+        },
+        {
+            key: "listings",
+            header: "Listings",
+            cell:(row) => row.activeListingsCount
+        },
+        {
+            key: "joined",
+            header: "Joined",
+            cell: (row) => dateFormat.format(new Date(row.createdAt))
+        },
+        {
+            key: "actions",
+            header: "Actions",
+            cell: (row) => (
+                <div>
+                    <Button variant="ghost" onClick={() => setEditingId(row.id)}>Edit</Button>
+                </div>
+            )
+        }
+    ];
+
+    return(
+        <div className={styles.page}>
+            <div className={styles.glance}>
+                <div>
+                    <h2 className={styles.title}>Users</h2>
+                    <p className={styles.subtitle}>Manage access, roles, and status.</p>
+                </div>
+            </div>
+            <div className={styles.sorting}>
+                <div className={styles.search}>
+                    <TextField
+                        label="Search name or email"
+                        id="search"
+                        value={search}
+                        onChange={(e) => handleSearch(e.target.value)}
+                    />
+                </div>
+                <div className={styles.sortOption}>
+                    <Select
+                        label="Role"
+                        id="Role"
+                        placeholder="Role: All"
+                        value={role ?? ""}
+                        onChange={(e) => handleRole(e.target.value)}
+                        options={[
+                            { value: "User", label: "User" },
+                            { value: "Company", label: "Company" },
+                            { value: "Admin", label: "Admin" },
+                            { value: "Guest", label: "Guest" },
+                        ]}
+                    />
+                </div>
+                <div className={styles.sortOption}>
+                    <Select
+                        label="Status"
+                        id="status"
+                        placeholder="Status: All"
+                        value={status}
+                        onChange={(e) => handleStatus(e.target.value)}
+                        options={[
+                            { value: "PendingContactVerification", label: "Pending Verification" },
+                            { value: "Active", label: "Active" },
+                            { value: "TemporarilyBlocked", label: "Temporarily Blocked" },
+                            { value: "PermanentlyBlocked", label: "Permanently Blocked" },
+                            { value: "Deactivated", label: "Deactivated" },
+                        ]}
+                    />
+                </div>
+                <div className={styles.resetBtn}>
+                    <Button variant="ghost" onClick={handleReset} className={styles.sortingBtn}>Reset</Button>
+                </div>
+            </div>
+            <div className={styles.table}>
+                <Table
+                    caption="Products"
+                    columns={columns}
+                    rows={data?.items ?? []}
+                    getRowKey={(row) => row.id}
+                    isLoading={isPending}
+                    footer={
+                        <TableFooter
+                            page={page}
+                            pageSize={6}
+                            totalCount={data?.totalCount ?? 0}
+                            onPageChange={setPage}
+                        />
+                    }
+                />
+            </div>
+        </div>
+    )
 }
