@@ -1,8 +1,10 @@
 import styles from './Tabs.module.css'
 import {Badge, Button, Select, Table, type TableColumn, TableFooter, TextField} from "@/shared/ui";
-import {useState} from "react";
+import {useMemo, useState} from "react";
 import {useDebouncedValue} from "@/shared/lib";
 import {type AccountStatus, type AdminUser, type UserRole, type UsersQuery, useUsers} from "@/entities/users";
+import {EditUserDrawer} from "@/features/admin-users/ui/EditUserDrawer.tsx";
+import {DeactivateUserDialog} from "@/features/admin-users/ui/DeactivateUserDialog.tsx";
 
 export function UsersTab() {
     const [search, setSearch] = useState("");
@@ -10,8 +12,8 @@ export function UsersTab() {
     const [role, setRole] = useState<UserRole | undefined>(undefined);
     const [status, setStatus] = useState<AccountStatus | undefined>(undefined);
     const [page, setPage] = useState(1);
-    //const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-    const [/*editingId*/, setEditingId] = useState<number | undefined>(undefined);
+    const [editingId, setEditingId] = useState<number | undefined>(undefined);
+    const [deactivating, setDeactivating] = useState<boolean>(false)
 
     const dateFormat = new Intl.DateTimeFormat('en-US', {
         month: 'short',
@@ -28,6 +30,11 @@ export function UsersTab() {
     }
 
     const {isPending, data} = useUsers(query);
+
+    const editingUser = useMemo(
+        () => (editingId === null ? null : data?.items.find((u) => u.id === editingId) ?? null),
+        [data, editingId],
+    );
 
     const handleSearch = (value: string) => {
         setSearch(value);
@@ -175,6 +182,12 @@ export function UsersTab() {
                     }
                 />
             </div>
+            <EditUserDrawer
+                user={editingUser}
+                onClose={() => setEditingId(undefined)}
+                onDeactivate={() => setDeactivating(true)}
+            />
+            <DeactivateUserDialog user={editingUser} open={deactivating} onClose={() => setDeactivating(false)} onDeactivated={() => setEditingId(undefined)}/>
         </div>
     )
 }
