@@ -212,10 +212,10 @@ public sealed class UserService(
                     "INVALID_TAX_CODE");
             }
         }
-        else if (!taxCode.All(char.IsDigit) || taxCode.Length < 8 || taxCode.Length > 12)
+        else if (taxCode.Length != 8 || !taxCode.All(char.IsDigit))
         {
             throw new BadRequestException(
-                "Tax identification code (EDRPOU or RNOKPP) must contain 8 to 12 digits.",
+                "EDRPOU for Company must contain exactly 8 digits.",
                 "INVALID_TAX_CODE");
         }
 

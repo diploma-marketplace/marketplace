@@ -96,4 +96,68 @@ public class SellerVerificationTests
         var ex = await act.Should().ThrowAsync<BadRequestException>();
         ex.Which.ErrorCode.Should().Be("INVALID_TAX_CODE");
     }
+
+    [Fact]
+    public async Task SubmitVerificationAsync_ForCompanyWithValid8DigitEdrpou_SetsPendingAndSavesDetails()
+    {
+        // Arrange
+        using var db = TestDbContextFactory.Create(nameof(SubmitVerificationAsync_ForCompanyWithValid8DigitEdrpou_SetsPendingAndSavesDetails));
+        await TestDbContextFactory.SeedTestDataAsync(db);
+
+        var currentUser = CreateCurrentUserMock(30);
+        var service = new UserService(db, CreateMockUserManager(), currentUser.Object);
+
+        var request = new SubmitSellerVerificationRequest
+        {
+            IsSoleProprietor = false,
+            LegalEntityName = "ТОВ Ф'ючерШоп",
+            TaxIdentificationCode = "12345678",
+            LegalAddress = "м. Київ, вул. Хрещатик, 10",
+            BankIban = "UA213223130000026007233566001"
+        };
+
+        // Act
+        var response = await service.SubmitVerificationAsync(request);
+
+        // Assert
+        response.UserId.Should().Be(30);
+        response.TaxIdentificationCode.Should().Be("12345678");
+        response.LegalEntityName.Should().Be("ТОВ Ф'ючерШоп");
+        response.Status.Should().Be(VerificationStatus.Pending);
+
+        var user = await db.Users.FindAsync(30);
+        user.Should().NotBeNull();
+        user!.SellerType.Should().Be(SellerType.Company);
+        user.TaxIdentificationCode.Should().Be("12345678");
+        user.VerificationStatus.Should().Be(VerificationStatus.Pending);
+        user.VerificationSubmittedAt.Should().NotBeNull();
+    }
+
+    [Theory]
+    [InlineData("1234567")]
+    [InlineData("123456789")]
+    [InlineData("1234567890")]
+    [InlineData("1234abcd")]
+    public async Task SubmitVerificationAsync_ForCompanyWithInvalidEdrpou_ThrowsBadRequest(string invalidCode)
+    {
+        // Arrange
+        using var db = TestDbContextFactory.Create($"{nameof(SubmitVerificationAsync_ForCompanyWithInvalidEdrpou_ThrowsBadRequest)}_{invalidCode}");
+        await TestDbContextFactory.SeedTestDataAsync(db);
+
+        var currentUser = CreateCurrentUserMock(30);
+        var service = new UserService(db, CreateMockUserManager(), currentUser.Object);
+
+        var request = new SubmitSellerVerificationRequest
+        {
+            IsSoleProprietor = false,
+            TaxIdentificationCode = invalidCode
+        };
+
+        // Act
+        var act = () => service.SubmitVerificationAsync(request);
+
+        // Assert
+        var ex = await act.Should().ThrowAsync<BadRequestException>();
+        ex.Which.ErrorCode.Should().Be("INVALID_TAX_CODE");
+    }
 }
