@@ -219,28 +219,32 @@ public sealed class UserService(
                 "INVALID_TAX_CODE");
         }
 
+        if (string.IsNullOrWhiteSpace(request.LegalEntityName))
+        {
+            throw new BadRequestException(
+                "Legal entity or FOP name is required.",
+                "LEGAL_ENTITY_NAME_REQUIRED");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.LegalAddress))
+        {
+            throw new BadRequestException(
+                "Legal address is required.",
+                "LEGAL_ADDRESS_REQUIRED");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.BankIban))
+        {
+            throw new BadRequestException(
+                "IBAN bank account is required.",
+                "BANK_IBAN_REQUIRED");
+        }
+
         user.SellerType = sellerType;
-
         user.TaxIdentificationCode = taxCode;
-
-        if (!string.IsNullOrWhiteSpace(request.LegalEntityName))
-        {
-            user.CompanyName = request.LegalEntityName.Trim();
-        }
-        else if (string.IsNullOrWhiteSpace(user.CompanyName))
-        {
-            user.CompanyName = user.FullName;
-        }
-
-        if (!string.IsNullOrWhiteSpace(request.LegalAddress))
-        {
-            user.Address = request.LegalAddress.Trim();
-        }
-
-        if (!string.IsNullOrWhiteSpace(request.BankIban))
-        {
-            user.BankIban = request.BankIban.Trim();
-        }
+        user.CompanyName = request.LegalEntityName.Trim();
+        user.Address = request.LegalAddress.Trim();
+        user.BankIban = request.BankIban.Replace(" ", string.Empty).Trim().ToUpperInvariant();
 
         user.VerificationStatus = VerificationStatus.Pending;
         user.VerificationSubmittedAt = DateTime.UtcNow;
@@ -251,8 +255,10 @@ public sealed class UserService(
         {
             VerificationId = user.Id,
             UserId = user.Id,
-            LegalEntityName = user.CompanyName ?? user.FullName,
+            LegalEntityName = user.CompanyName,
             TaxIdentificationCode = user.TaxIdentificationCode,
+            LegalAddress = user.Address,
+            BankIban = user.BankIban,
             Status = user.VerificationStatus,
             SubmittedAt = ToUtcOffset(user.VerificationSubmittedAt.Value)
         };

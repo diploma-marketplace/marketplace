@@ -58,12 +58,17 @@ public class SellerVerificationTests
         response.UserId.Should().Be(10);
         response.TaxIdentificationCode.Should().Be("1234567890");
         response.LegalEntityName.Should().Be("ФОП Іваненко Іван Іванович");
+        response.LegalAddress.Should().Be("м. Київ, вул. Хрещатик, 1");
+        response.BankIban.Should().Be("UA213223130000026007233566001");
         response.Status.Should().Be(VerificationStatus.Pending);
 
         var user = await db.Users.FindAsync(10);
         user.Should().NotBeNull();
         user!.SellerType.Should().Be(SellerType.FOP);
         user.TaxIdentificationCode.Should().Be("1234567890");
+        user.CompanyName.Should().Be("ФОП Іваненко Іван Іванович");
+        user.Address.Should().Be("м. Київ, вул. Хрещатик, 1");
+        user.BankIban.Should().Be("UA213223130000026007233566001");
         user.VerificationStatus.Should().Be(VerificationStatus.Pending);
         user.VerificationSubmittedAt.Should().NotBeNull();
     }
@@ -86,7 +91,10 @@ public class SellerVerificationTests
         var request = new SubmitSellerVerificationRequest
         {
             IsSoleProprietor = true,
-            TaxIdentificationCode = invalidCode
+            LegalEntityName = "ФОП Іваненко Іван Іванович",
+            TaxIdentificationCode = invalidCode,
+            LegalAddress = "м. Київ, вул. Хрещатик, 1",
+            BankIban = "UA213223130000026007233566001"
         };
 
         // Act
@@ -123,12 +131,17 @@ public class SellerVerificationTests
         response.UserId.Should().Be(30);
         response.TaxIdentificationCode.Should().Be("12345678");
         response.LegalEntityName.Should().Be("ТОВ Ф'ючерШоп");
+        response.LegalAddress.Should().Be("м. Київ, вул. Хрещатик, 10");
+        response.BankIban.Should().Be("UA213223130000026007233566001");
         response.Status.Should().Be(VerificationStatus.Pending);
 
         var user = await db.Users.FindAsync(30);
         user.Should().NotBeNull();
         user!.SellerType.Should().Be(SellerType.Company);
         user.TaxIdentificationCode.Should().Be("12345678");
+        user.CompanyName.Should().Be("ТОВ Ф'ючерШоп");
+        user.Address.Should().Be("м. Київ, вул. Хрещатик, 10");
+        user.BankIban.Should().Be("UA213223130000026007233566001");
         user.VerificationStatus.Should().Be(VerificationStatus.Pending);
         user.VerificationSubmittedAt.Should().NotBeNull();
     }
@@ -150,7 +163,10 @@ public class SellerVerificationTests
         var request = new SubmitSellerVerificationRequest
         {
             IsSoleProprietor = false,
-            TaxIdentificationCode = invalidCode
+            LegalEntityName = "ТОВ Ф'ючерШоп",
+            TaxIdentificationCode = invalidCode,
+            LegalAddress = "м. Київ, вул. Хрещатик, 10",
+            BankIban = "UA213223130000026007233566001"
         };
 
         // Act
@@ -159,5 +175,39 @@ public class SellerVerificationTests
         // Assert
         var ex = await act.Should().ThrowAsync<BadRequestException>();
         ex.Which.ErrorCode.Should().Be("INVALID_TAX_CODE");
+    }
+
+    [Theory]
+    [InlineData("", "м. Київ, вул. Хрещатик, 1", "UA213223130000026007233566001", "LEGAL_ENTITY_NAME_REQUIRED")]
+    [InlineData("ФОП Іваненко Іван Іванович", "   ", "UA213223130000026007233566001", "LEGAL_ADDRESS_REQUIRED")]
+    [InlineData("ФОП Іваненко Іван Іванович", "м. Київ, вул. Хрещатик, 1", "", "BANK_IBAN_REQUIRED")]
+    public async Task SubmitVerificationAsync_WhenRequiredDetailsMissing_ThrowsBadRequest(
+        string name,
+        string address,
+        string iban,
+        string expectedErrorCode)
+    {
+        // Arrange
+        using var db = TestDbContextFactory.Create($"{nameof(SubmitVerificationAsync_WhenRequiredDetailsMissing_ThrowsBadRequest)}_{expectedErrorCode}");
+        await TestDbContextFactory.SeedTestDataAsync(db);
+
+        var currentUser = CreateCurrentUserMock(10);
+        var service = new UserService(db, CreateMockUserManager(), currentUser.Object);
+
+        var request = new SubmitSellerVerificationRequest
+        {
+            IsSoleProprietor = true,
+            LegalEntityName = name,
+            TaxIdentificationCode = "1234567890",
+            LegalAddress = address,
+            BankIban = iban
+        };
+
+        // Act
+        var act = () => service.SubmitVerificationAsync(request);
+
+        // Assert
+        var ex = await act.Should().ThrowAsync<BadRequestException>();
+        ex.Which.ErrorCode.Should().Be(expectedErrorCode);
     }
 }

@@ -170,8 +170,9 @@ public sealed record SubmitSellerVerificationRequest
     public bool IsSoleProprietor { get; init; }
 
     /// <summary>Registered business or company name.</summary>
-    [StringLength(200)]
-    public string? LegalEntityName { get; init; }
+    [Required]
+    [StringLength(200, MinimumLength = 2)]
+    public required string LegalEntityName { get; init; }
 
     /// <summary>RNOKPP (for FOP, 10 digits) or EDRPOU (for Company, 8 digits) registration number.</summary>
     [Required]
@@ -179,12 +180,14 @@ public sealed record SubmitSellerVerificationRequest
     public required string TaxIdentificationCode { get; init; }
 
     /// <summary>Registered legal address.</summary>
-    [StringLength(300)]
-    public string? LegalAddress { get; init; }
+    [Required]
+    [StringLength(300, MinimumLength = 5)]
+    public required string LegalAddress { get; init; }
 
     /// <summary>IBAN bank account for payouts.</summary>
-    [StringLength(34)]
-    public string? BankIban { get; init; }
+    [Required]
+    [StringLength(34, MinimumLength = 15)]
+    public required string BankIban { get; init; }
 
     /// <summary>Additional notes or links to registration documents.</summary>
     [StringLength(1000)]
@@ -207,6 +210,12 @@ public sealed record SellerVerificationResponse
 
     /// <summary>Tax identification code (RNOKPP or EDRPOU).</summary>
     public string TaxIdentificationCode { get; init; } = string.Empty;
+
+    /// <summary>Registered legal address.</summary>
+    public string LegalAddress { get; init; } = string.Empty;
+
+    /// <summary>IBAN bank account for payouts.</summary>
+    public string BankIban { get; init; } = string.Empty;
 
     /// <summary>Current moderation status of the verification request.</summary>
     public VerificationStatus Status { get; init; }
