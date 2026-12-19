@@ -152,7 +152,7 @@ Host marketplace
 6. до 30 спроб чекає 200 від `/api/health` і головної (запит з самого сервера на 127.0.0.1) і звіряє, що контейнери на нових образах;
 7. не пройшло — повертає попередню версію, у GitHub викладка червона. Пройшло — пише рядок в `/var/lib/marketplace/deploy-history` і прибирає образи, крім поточної і попередньої версій.
 
-Поки викладка запускається лише вручну: Actions → deploy → Run workflow (гілка `main`).
+Викладка йде сама після кожного злиття в `main`, хвилини за три, разом із міграціями: тому міграції лише сумісні з попередньою версією backend (правило в [CONTRIBUTING](../CONTRIBUTING.md#міграції-бази)). Викласти `main` ще раз — Actions → deploy → Run workflow (гілка `main`). Якщо підряд злили кілька PR, викладка, що чекала в черзі, скасовується (cancelled) і викладається остання — це не помилка.
 
 Чому так безпечно: ключ `deploy` не відкриває термінал і тунелі (`restrict`), запускає лише скрипт, без аргументів (`infra/sudoers/marketplace-deploy`), а скрипт приймає лише коміт із `main` і образи за відбитком. Хто злив у `main`, той змінює сервер, тому `main` захищений: PR, ревʼю, 5 перевірок, `docker-compose.yml`, `infra/` і `.github/` схвалюють лише адміни (CODEOWNERS).
 
@@ -214,15 +214,7 @@ Host marketplace
 
    Після цього ключ на своєму комп'ютері: `shred -u /tmp/deploy_key`.
 
-6. Перша викладка: Actions → deploy → Run workflow. Після неї старі образи, зібрані вручну, вже не потрібні: `sudo docker rmi marketplace-backend:local marketplace-backend:prev marketplace-nginx`, а рядок `VITE_USE_MOCKS` у `.env`, якщо є, можна прибрати.
-
-   Якщо перша викладка не піднялась (попередньої версії з GHCR ще немає) — повернути старий `docker-compose.yml` з локальними образами:
-
-   ```bash
-   cd /opt/marketplace && sudo git checkout 065659f -- docker-compose.yml && sudo docker compose up -d backend nginx
-   ```
-
-   Потім, після виправлення, `sudo git checkout main -- docker-compose.yml`.
+6. Перша викладка: Actions → deploy → Run workflow. Попередньої версії ще немає, тож якщо вона не пройшла перевірку, автовідкату не буде: причина — у лозі job `deploy`, після виправлення запустити ще раз.
 
 ### Відкат і стан
 

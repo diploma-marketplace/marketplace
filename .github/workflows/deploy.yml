@@ -1,5 +1,5 @@
 # Викладка після злиття в main: образи backend, міграцій і сайту з номером коміту в GHCR,
-# далі сервер ставить їх за відбитками (infra/scripts/deploy.sh). Поки викладка лише вручну, з вкладки Actions.
+# далі сервер ставить їх за відбитками (infra/scripts/deploy.sh). Вручну з вкладки Actions — викласти main ще раз.
 name: deploy
 
 on:
@@ -64,13 +64,12 @@ jobs:
   deploy:
     name: deploy
     needs: images
-    # Поки лише ручний запуск: перші викладки дивимось самі, автоматичну вмикаємо окремим PR
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main'   # після кожного злиття в main і вручну з main
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions: {}             # токен GitHub не потрібен: на сервер заходимо ключем deploy
     environment: production     # секрети викладки; environment дозволений лише для main
-    concurrency:                # одна викладка за раз
+    concurrency:                # одна викладка за раз; та, що чекає, поступається новішій (cancelled), поточна не зупиняється
       group: deploy-production
       cancel-in-progress: false
     steps:
