@@ -196,19 +196,30 @@ public sealed class UserService(
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken)
             ?? throw new UnauthorizedException();
 
+        // Determine whether the seller is registering as a FOP (sole proprietor) or Company.
+        // Accounts with RoleId 2 are Company accounts; accounts with RoleId 3 verify as FOP.
+        var sellerType = user.RoleId == 2
+            ? SellerType.Company
+            : SellerType.FOP;
+
         var taxCode = request.TaxIdentificationCode.Trim();
-        if (!taxCode.All(char.IsDigit) || taxCode.Length < 8 || taxCode.Length > 12)
+        if (sellerType == SellerType.FOP)
+        {
+            if (taxCode.Length != 10 || !taxCode.All(char.IsDigit))
+            {
+                throw new BadRequestException(
+                    "RNOKPP for FOP must contain exactly 10 digits.",
+                    "INVALID_TAX_CODE");
+            }
+        }
+        else if (!taxCode.All(char.IsDigit) || taxCode.Length < 8 || taxCode.Length > 12)
         {
             throw new BadRequestException(
                 "Tax identification code (EDRPOU or RNOKPP) must contain 8 to 12 digits.",
                 "INVALID_TAX_CODE");
         }
 
-        // Determine whether the seller is registering as a FOP (sole proprietor) or Company.
-        // Accounts with RoleId 2 are Company accounts; accounts with RoleId 3 verify as FOP.
-        user.SellerType = user.RoleId == 2
-            ? SellerType.Company
-            : SellerType.FOP;
+        user.SellerType = sellerType;
 
         user.TaxIdentificationCode = taxCode;
 
