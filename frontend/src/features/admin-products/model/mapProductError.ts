@@ -6,7 +6,9 @@ export interface MappedProductError {
     fieldErrors: FormErrors;
 }
 
-const FIELD_BY_SERVER_KEY: Record<string, keyof Omit<FormErrors, 'specs'>> = {
+type FieldErrorKey = 'title' | 'description' | 'categoryId' | 'price' | 'stock' | 'photos';
+
+const FIELD_BY_SERVER_KEY: Record<string, FieldErrorKey> = {
     title: 'title',
     description: 'description',
     categoryid: 'categoryId',
