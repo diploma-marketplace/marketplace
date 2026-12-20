@@ -46,4 +46,6 @@ public interface IPaymentService
     Task<PaymentDetailsResponse> InitiateTestPaymentAsync(InitiateTestPaymentRequest request, CancellationToken cancellationToken = default);
     Task<PaymentDetailsResponse> ConfirmTestPaymentAsync(int paymentId, ConfirmTestPaymentRequest request, CancellationToken cancellationToken = default);
     Task<PaymentDetailsResponse> GetPaymentByOrderIdAsync(int orderId, CancellationToken cancellationToken = default);
+    Task<OrderPaymentHistoryResponse> GetPaymentHistoryByOrderIdAsync(int orderId, CancellationToken cancellationToken = default);
+    Task<PagedResponse<PaymentDetailsResponse>> GetMyPaymentsAsync(PaginationQuery query, CancellationToken cancellationToken = default);
 }

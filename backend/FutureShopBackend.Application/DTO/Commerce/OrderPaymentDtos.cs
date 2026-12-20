@@ -1,6 +1,7 @@
 using FutureShopBackend.Application.DTO.Common;
 using FutureShopBackend.Domain.Enums;
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace FutureShopBackend.Application.DTO.Commerce;
 
@@ -143,27 +144,30 @@ public sealed record UpdateOrderStatusRequest
 /// Request payload for initiating a sandbox/test payment session for an order.
 /// Real bank card data is never sent to or stored by the platform.
 /// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record InitiateTestPaymentRequest
 {
     [Required]
+    [Range(1, int.MaxValue)]
     public int OrderId { get; init; }
 }
 
 /// <summary>
 /// Request payload for confirming or simulating the outcome of a sandbox payment.
 /// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ConfirmTestPaymentRequest
 {
     /// <summary>Whether the simulated sandbox payment should succeed or fail.</summary>
     public bool SimulateSuccess { get; init; } = true;
 
-    /// <summary>Optional sandbox payment token (no real PAN/CVV data allowed).</summary>
+    /// <summary>Optional opaque sandbox payment token prefixed with "sbx_" (no real PAN/CVV data allowed).</summary>
     [StringLength(128)]
     public string? SandboxToken { get; init; }
 }
 
 /// <summary>
-/// Sandbox payment status and transaction metadata.
+/// Sandbox payment status and transaction metadata (never contains bank card fields).
 /// </summary>
 public sealed record PaymentDetailsResponse
 {
@@ -172,7 +176,23 @@ public sealed record PaymentDetailsResponse
     public decimal AmountUah { get; init; }
     public PaymentMethod Method { get; init; }
     public PaymentStatus Status { get; init; }
+    public OrderStatus OrderStatus { get; init; }
+    public bool IsSandbox { get; init; } = true;
     public string? SandboxTransactionReference { get; init; }
+    public string? FailureReason { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? ProcessedAt { get; init; }
+}
+
+/// <summary>
+/// Complete sandbox payment transaction history for an order.
+/// </summary>
+public sealed record OrderPaymentHistoryResponse
+{
+    public int OrderId { get; init; }
+    public string OrderNumber { get; init; } = string.Empty;
+    public OrderStatus OrderStatus { get; init; }
+    public PaymentStatus PaymentStatus { get; init; }
+    public PaymentDetailsResponse? LatestPayment { get; init; }
+    public IReadOnlyList<PaymentDetailsResponse> Transactions { get; init; } = [];
 }
