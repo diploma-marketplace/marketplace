@@ -6,9 +6,10 @@ interface ModalProps {
   onClose: () => void;
   title: string;
   children: ReactNode;
+  size?: 'default' | 'wide';
 }
 
-export function Modal({ open, onClose, title, children }: ModalProps) {
+export function Modal({ open, onClose, title, children, size = 'default' }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const pressStartedOnBackdrop = useRef<boolean>(false);
   const titleId = useId();
@@ -45,7 +46,11 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
         if (pressStartedOnBackdrop.current && event.target === event.currentTarget) onClose();
       }}
     >
-      <div className={styles.content}>
+      <div
+        className={`${styles.content} ${
+          size === 'wide' ? styles.contentWide : ''
+        }`}
+      >
         <h2 id={titleId} className="visually-hidden">
           {title}
         </h2>
