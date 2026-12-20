@@ -381,6 +381,7 @@ export function ReportsTab() {
             size="md"
             visibleTitle
             closable
+            variant="form"
         >
           {selectedReport && (
               <div className={styles.modalBody}>

@@ -293,6 +293,7 @@ export function VerificationsTab() {
         visibleTitle
         closable
         size="md"
+        variant="form"
       >
         {selectedItem && (
           <div className={styles.modalBody}>
