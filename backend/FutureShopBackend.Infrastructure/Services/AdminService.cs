@@ -240,29 +240,31 @@ public sealed class AdminService(
         var page = Math.Max(1, query.Page);
         var pageSize = Math.Clamp(query.PageSize, 1, 100);
 
-        var verificationsQuery = db.Users
-            .AsNoTracking()
-            .Where(u => u.VerificationStatus != VerificationStatus.NotSubmitted);
+        var verificationsQuery = db.SellerVerificationRequests
+            .AsNoTracking();
 
         if (status.HasValue)
         {
-            verificationsQuery = verificationsQuery.Where(u => u.VerificationStatus == status.Value);
+            verificationsQuery = verificationsQuery.Where(v => v.Status == status.Value);
         }
 
         var totalCount = await verificationsQuery.CountAsync(cancellationToken);
 
         var items = await verificationsQuery
-            .OrderByDescending(u => u.VerificationSubmittedAt ?? u.CreatedAt)
+            .OrderByDescending(v => v.SubmittedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(u => new SellerVerificationResponse
+            .Select(v => new SellerVerificationResponse
             {
-                VerificationId = u.Id,
-                UserId = u.Id,
-                LegalEntityName = u.CompanyName ?? u.FullName,
-                TaxIdentificationCode = u.TaxIdentificationCode ?? string.Empty,
-                Status = u.VerificationStatus,
-                SubmittedAt = new DateTimeOffset(DateTime.SpecifyKind(u.VerificationSubmittedAt ?? u.CreatedAt, DateTimeKind.Utc))
+                VerificationId = v.Id,
+                UserId = v.UserId,
+                LegalEntityName = v.LegalEntityName,
+                TaxIdentificationCode = v.TaxIdentificationCode,
+                LegalAddress = v.LegalAddress,
+                BankIban = v.BankIban,
+                Status = v.Status,
+                ReviewerComment = v.ReviewerComment,
+                SubmittedAt = new DateTimeOffset(DateTime.SpecifyKind(v.SubmittedAt, DateTimeKind.Utc))
             })
             .ToListAsync(cancellationToken);
 
@@ -290,16 +292,23 @@ public sealed class AdminService(
             throw new BadRequestException("Verification review status must be Approved or Rejected.", "INVALID_VERIFICATION_STATUS");
         }
 
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == verificationId, cancellationToken)
+        var verification = await db.SellerVerificationRequests
+            .Include(v => v.User)
+            .FirstOrDefaultAsync(v => v.Id == verificationId, cancellationToken)
             ?? throw new NotFoundException($"Verification request with ID {verificationId} was not found.");
 
-        var previousStatus = user.VerificationStatus;
-        user.VerificationStatus = request.Status;
+        var previousStatus = verification.Status;
+        verification.Status = request.Status;
+        verification.ReviewerComment = request.ReviewerComment;
+        verification.ReviewedByUserId = currentUser.UserId;
+        verification.ReviewedAt = DateTime.UtcNow;
+
+        verification.User.VerificationStatus = request.Status;
 
         await WriteAuditLogAsync(
             action: "ReviewVerification",
-            targetEntityType: nameof(ApplicationUser),
-            targetEntityId: user.Id.ToString(),
+            targetEntityType: nameof(SellerVerificationRequest),
+            targetEntityId: verification.Id.ToString(),
             details: $"Verification changed from {previousStatus} to {request.Status}. Comment: {request.ReviewerComment}",
             cancellationToken);
 
@@ -307,13 +316,15 @@ public sealed class AdminService(
 
         return new SellerVerificationResponse
         {
-            VerificationId = user.Id,
-            UserId = user.Id,
-            LegalEntityName = user.CompanyName ?? user.FullName,
-            TaxIdentificationCode = user.TaxIdentificationCode ?? string.Empty,
-            Status = user.VerificationStatus,
-            ReviewerComment = request.ReviewerComment,
-            SubmittedAt = new DateTimeOffset(DateTime.SpecifyKind(user.VerificationSubmittedAt ?? user.CreatedAt, DateTimeKind.Utc))
+            VerificationId = verification.Id,
+            UserId = verification.UserId,
+            LegalEntityName = verification.LegalEntityName,
+            TaxIdentificationCode = verification.TaxIdentificationCode,
+            LegalAddress = verification.LegalAddress,
+            BankIban = verification.BankIban,
+            Status = verification.Status,
+            ReviewerComment = verification.ReviewerComment,
+            SubmittedAt = new DateTimeOffset(DateTime.SpecifyKind(verification.SubmittedAt, DateTimeKind.Utc))
         };
     }
 

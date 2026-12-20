@@ -17,7 +17,7 @@ namespace FutureShopBackend.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1235,6 +1235,91 @@ namespace FutureShopBackend.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("FutureShopBackend.Domain.Entities.SellerVerificationRequest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("BankIban")
+                        .IsRequired()
+                        .HasMaxLength(34)
+                        .HasColumnType("character varying(34)")
+                        .HasColumnName("bank_iban");
+
+                    b.Property<string>("LegalAddress")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("legal_address");
+
+                    b.Property<string>("LegalEntityName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("legal_entity_name");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
+                    b.Property<int?>("ReviewedByUserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("reviewed_by_user_id");
+
+                    b.Property<string>("ReviewerComment")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("reviewer_comment");
+
+                    b.Property<string>("SellerType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("seller_type");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("pending")
+                        .HasColumnName("status");
+
+                    b.Property<DateTime>("SubmittedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("TaxIdentificationCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("tax_identification_code");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_seller_verification_requests");
+
+                    b.HasIndex("ReviewedByUserId")
+                        .HasDatabaseName("ix_seller_verification_requests_reviewed_by_user_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_seller_verification_requests_status");
+
+                    b.HasIndex("UserId", "SubmittedAt")
+                        .HasDatabaseName("ix_seller_verification_requests_user_id_submitted_at");
+
+                    b.ToTable("seller_verification_requests", (string)null);
+                });
+
             modelBuilder.Entity("FutureShopBackend.Domain.Entities.WishlistItem", b =>
                 {
                     b.Property<int>("Id")
@@ -1713,6 +1798,26 @@ namespace FutureShopBackend.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("FutureShopBackend.Domain.Entities.SellerVerificationRequest", b =>
+                {
+                    b.HasOne("FutureShopBackend.Domain.Entities.ApplicationUser", "ReviewedByUser")
+                        .WithMany()
+                        .HasForeignKey("ReviewedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_seller_verification_requests_asp_net_users_reviewed_by_user_id");
+
+                    b.HasOne("FutureShopBackend.Domain.Entities.ApplicationUser", "User")
+                        .WithMany("VerificationRequests")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_seller_verification_requests_asp_net_users_user_id");
+
+                    b.Navigation("ReviewedByUser");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("FutureShopBackend.Domain.Entities.WishlistItem", b =>
                 {
                     b.HasOne("FutureShopBackend.Domain.Entities.Product", "Product")
@@ -1807,6 +1912,8 @@ namespace FutureShopBackend.Infrastructure.Persistence.Migrations
                     b.Navigation("ReceivedReviews");
 
                     b.Navigation("SoldOrderItems");
+
+                    b.Navigation("VerificationRequests");
 
                     b.Navigation("WishlistItems");
 

@@ -3,6 +3,7 @@ using FutureShopBackend.Application.DTO.Common;
 using FutureShopBackend.Application.DTO.Users;
 using FutureShopBackend.Application.Exceptions;
 using FutureShopBackend.Application.Interfaces;
+using FutureShopBackend.Application.Validation;
 using FutureShopBackend.Domain.Entities;
 using FutureShopBackend.Domain.Enums;
 using FutureShopBackend.Infrastructure.Persistence;
@@ -196,54 +197,96 @@ public sealed class UserService(
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken)
             ?? throw new UnauthorizedException();
 
-        var taxCode = request.TaxIdentificationCode.Trim();
-        if (!taxCode.All(char.IsDigit) || taxCode.Length < 8 || taxCode.Length > 12)
+        if (user.VerificationStatus == VerificationStatus.Pending)
         {
-            throw new BadRequestException(
-                "Tax identification code (EDRPOU or RNOKPP) must contain 8 to 12 digits.",
-                "INVALID_TAX_CODE");
+            throw new ConflictException(
+                "Verification request is already pending review.",
+                "VERIFICATION_ALREADY_PENDING");
         }
 
         // Determine whether the seller is registering as a FOP (sole proprietor) or Company.
         // Accounts with RoleId 2 are Company accounts; accounts with RoleId 3 verify as FOP.
-        user.SellerType = user.RoleId == 2
+        var sellerType = user.RoleId == 2
             ? SellerType.Company
             : SellerType.FOP;
 
+        var taxCode = request.TaxIdentificationCode.Trim();
+        if (sellerType == SellerType.FOP)
+        {
+            if (!TaxCodeValidator.IsValidRnokpp(taxCode))
+            {
+                throw new BadRequestException(
+                    "RNOKPP for FOP must be a valid 10-digit code.",
+                    "INVALID_TAX_CODE");
+            }
+        }
+        else if (!TaxCodeValidator.IsValidEdrpou(taxCode))
+        {
+            throw new BadRequestException(
+                "EDRPOU for Company must be a valid 8-digit code.",
+                "INVALID_TAX_CODE");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.LegalEntityName))
+        {
+            throw new BadRequestException(
+                "Legal entity or FOP name is required.",
+                "LEGAL_ENTITY_NAME_REQUIRED");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.LegalAddress))
+        {
+            throw new BadRequestException(
+                "Legal address is required.",
+                "LEGAL_ADDRESS_REQUIRED");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.BankIban))
+        {
+            throw new BadRequestException(
+                "IBAN bank account is required.",
+                "BANK_IBAN_REQUIRED");
+        }
+
+        var submittedAt = DateTime.UtcNow;
+        var legalEntityName = request.LegalEntityName.Trim();
+        var legalAddress = request.LegalAddress.Trim();
+        var bankIban = request.BankIban.Replace(" ", string.Empty).Trim().ToUpperInvariant();
+
+        user.SellerType = sellerType;
         user.TaxIdentificationCode = taxCode;
-
-        if (!string.IsNullOrWhiteSpace(request.LegalEntityName))
-        {
-            user.CompanyName = request.LegalEntityName.Trim();
-        }
-        else if (string.IsNullOrWhiteSpace(user.CompanyName))
-        {
-            user.CompanyName = user.FullName;
-        }
-
-        if (!string.IsNullOrWhiteSpace(request.LegalAddress))
-        {
-            user.Address = request.LegalAddress.Trim();
-        }
-
-        if (!string.IsNullOrWhiteSpace(request.BankIban))
-        {
-            user.BankIban = request.BankIban.Trim();
-        }
+        user.CompanyName = legalEntityName;
+        user.Address = legalAddress;
+        user.BankIban = bankIban;
 
         user.VerificationStatus = VerificationStatus.Pending;
-        user.VerificationSubmittedAt = DateTime.UtcNow;
+        user.VerificationSubmittedAt = submittedAt;
+
+        var verificationRequest = new SellerVerificationRequest
+        {
+            UserId = user.Id,
+            SellerType = sellerType,
+            LegalEntityName = legalEntityName,
+            TaxIdentificationCode = taxCode,
+            LegalAddress = legalAddress,
+            BankIban = bankIban,
+            Status = VerificationStatus.Pending,
+            SubmittedAt = submittedAt
+        };
+        db.SellerVerificationRequests.Add(verificationRequest);
 
         await db.SaveChangesAsync(cancellationToken);
 
         return new SellerVerificationResponse
         {
-            VerificationId = user.Id,
+            VerificationId = verificationRequest.Id,
             UserId = user.Id,
-            LegalEntityName = user.CompanyName ?? user.FullName,
-            TaxIdentificationCode = user.TaxIdentificationCode,
-            Status = user.VerificationStatus,
-            SubmittedAt = ToUtcOffset(user.VerificationSubmittedAt.Value)
+            LegalEntityName = legalEntityName,
+            TaxIdentificationCode = taxCode,
+            LegalAddress = legalAddress,
+            BankIban = bankIban,
+            Status = verificationRequest.Status,
+            SubmittedAt = ToUtcOffset(verificationRequest.SubmittedAt)
         };
     }
 

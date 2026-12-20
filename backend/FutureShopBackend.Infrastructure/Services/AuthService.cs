@@ -2,6 +2,7 @@ using FutureShopBackend.Application.DTO.Auth;
 using FutureShopBackend.Application.DTO.Common;
 using FutureShopBackend.Application.Exceptions;
 using FutureShopBackend.Application.Interfaces;
+using FutureShopBackend.Application.Validation;
 using FutureShopBackend.Domain.Entities;
 using FutureShopBackend.Domain.Enums;
 using Microsoft.AspNetCore.Identity;
@@ -28,6 +29,18 @@ public sealed class AuthService(
         if (request.Role == UserRole.Company && request.CompanyDetails is null)
             throw new BadRequestException("Company details are required for company accounts.", "VALIDATION_ERROR");
 
+        string? normalizedEdrpou = null;
+        if (request.Role == UserRole.Company && request.CompanyDetails is not null)
+        {
+            normalizedEdrpou = request.CompanyDetails.EdrpouCode.Trim();
+            if (!TaxCodeValidator.IsValidEdrpou(normalizedEdrpou))
+            {
+                throw new BadRequestException(
+                    "EDRPOU for Company must be a valid 8-digit code.",
+                    "INVALID_TAX_CODE");
+            }
+        }
+
         var user = new ApplicationUser
         {
             UserName = request.Email,
@@ -37,7 +50,7 @@ public sealed class AuthService(
             RoleId = ServiceHelpers.MapRoleToId(request.Role),
             SellerType = request.Role == UserRole.Company ? SellerType.Company : null,
             CompanyName = request.CompanyDetails?.CompanyName,
-            TaxIdentificationCode = request.CompanyDetails?.EdrpouCode,
+            TaxIdentificationCode = normalizedEdrpou,
             Address = request.CompanyDetails?.LegalAddress,
             WebsiteUrl = request.CompanyDetails?.WebsiteUrl,
             VerificationStatus = request.Role == UserRole.Company && request.CompanyDetails is not null
