@@ -86,17 +86,42 @@ public class UsersController(IUserService userService) : ControllerBase
     }
 
     /// <summary>
-    /// Returns sales, view, wishlist, and conversion analytics for the authenticated seller or company.
+    /// Returns role-tiered seller analytics for the authenticated account.
+    /// User/FOP accounts receive Basic listing statistics (real views and wishlist counts).
+    /// Company and Admin accounts receive Extended analytics (sales, revenue by day/week/month, conversion, and popular products).
     /// </summary>
+    /// <param name="query">Optional reporting period (Day, Week, Month) and top-products limit.</param>
     /// <param name="cancellationToken">Request cancellation token.</param>
     [AuthorizeRoles(UserRole.User, UserRole.Company, UserRole.Admin)]
     [HttpGet("me/analytics")]
     [ProducesResponseType(typeof(SellerAnalyticsResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
-    public async Task<ActionResult<SellerAnalyticsResponse>> GetMySellerAnalytics(CancellationToken cancellationToken)
+    public async Task<ActionResult<SellerAnalyticsResponse>> GetMySellerAnalytics(
+        [FromQuery] SellerAnalyticsQuery query,
+        CancellationToken cancellationToken)
     {
-        var analytics = await userService.GetMySellerAnalyticsAsync(cancellationToken);
+        var analytics = await userService.GetMySellerAnalyticsAsync(query.Period, query.TopLimit, cancellationToken);
+        return Ok(analytics);
+    }
+
+    /// <summary>
+    /// Returns extended seller analytics (sales, revenue by period, conversion, popular products) strictly for Company and Admin accounts.
+    /// </summary>
+    /// <param name="query">Optional reporting period (Day, Week, Month) and top-products limit.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    [AuthorizeRoles(UserRole.Company, UserRole.Admin)]
+    [HttpGet("me/analytics/extended")]
+    [ProducesResponseType(typeof(SellerAnalyticsResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<SellerAnalyticsResponse>> GetMyExtendedSellerAnalytics(
+        [FromQuery] SellerAnalyticsQuery query,
+        CancellationToken cancellationToken)
+    {
+        var analytics = await userService.GetMyExtendedSellerAnalyticsAsync(query.Period, query.TopLimit, cancellationToken);
         return Ok(analytics);
     }
 
