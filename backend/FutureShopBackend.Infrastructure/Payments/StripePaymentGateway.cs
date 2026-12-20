@@ -13,6 +13,8 @@ namespace FutureShopBackend.Infrastructure.Payments;
 public sealed class StripePaymentGateway(IOptions<StripeOptions> options) : IPaymentGateway
 {
     private readonly StripeOptions _options = options.Value;
+    private readonly object _clientLock = new();
+    private StripeClient? _stripeClient;
 
     public async Task<PaymentGatewayInvoice> CreateInvoiceAsync(
         CreatePaymentInvoiceCommand command,
@@ -31,16 +33,23 @@ public sealed class StripePaymentGateway(IOptions<StripeOptions> options) : IPay
 
         try
         {
-            // 1. Create a Stripe customer for the buyer
-            var customer = await customerService.CreateAsync(new CustomerCreateOptions
+            // 1. Reuse an existing Stripe customer by email when possible, otherwise create one
+            var existingCustomers = await customerService.ListAsync(new CustomerListOptions
             {
                 Email = command.CustomerEmail,
-                Name = command.CustomerName,
-                Metadata = new Dictionary<string, string>
-                {
-                    ["user_id"] = command.UserId.ToString()
-                }
+                Limit = 1
             }, cancellationToken: cancellationToken);
+
+            var customer = existingCustomers.Data.FirstOrDefault()
+                ?? await customerService.CreateAsync(new CustomerCreateOptions
+                {
+                    Email = command.CustomerEmail,
+                    Name = command.CustomerName,
+                    Metadata = new Dictionary<string, string>
+                    {
+                        ["user_id"] = command.UserId.ToString()
+                    }
+                }, cancellationToken: cancellationToken);
 
             // 2. Create a draft invoice linked to the order
             var metadata = new Dictionary<string, string>
@@ -175,14 +184,28 @@ public sealed class StripePaymentGateway(IOptions<StripeOptions> options) : IPay
 
     private StripeClient CreateClient()
     {
-        if (string.IsNullOrWhiteSpace(_options.SecretKey))
+        if (_stripeClient is not null)
         {
-            throw new BadRequestException(
-                "Stripe secret key is not configured. Set 'Stripe:SecretKey' (e.g. sk_test_... or sk_live_...) in configuration or user secrets.",
-                "STRIPE_NOT_CONFIGURED");
+            return _stripeClient;
         }
 
-        return new StripeClient(_options.SecretKey);
+        lock (_clientLock)
+        {
+            if (_stripeClient is not null)
+            {
+                return _stripeClient;
+            }
+
+            if (string.IsNullOrWhiteSpace(_options.SecretKey))
+            {
+                throw new BadRequestException(
+                    "Stripe secret key is not configured. Set 'Stripe:SecretKey' (e.g. sk_test_... or sk_live_...) in configuration or user secrets.",
+                    "STRIPE_NOT_CONFIGURED");
+            }
+
+            _stripeClient = new StripeClient(_options.SecretKey);
+            return _stripeClient;
+        }
     }
 
     private static PaymentGatewayInvoice MapInvoice(Invoice invoice)
