@@ -1,5 +1,5 @@
-# Викладка після злиття в main. Зараз: образи backend, міграцій і сайту з номером коміту в GHCR.
-# На сервер поки не йде: викладку додамо наступним PR.
+# Викладка після злиття в main: образи backend, міграцій і сайту з номером коміту в GHCR,
+# далі сервер ставить їх за відбитками (infra/scripts/deploy.sh). Вручну з вкладки Actions — викласти main ще раз.
 name: deploy
 
 on:
@@ -60,3 +60,35 @@ jobs:
       - name: Вихід з GHCR
         if: always()
         run: docker logout ghcr.io
+
+  deploy:
+    name: deploy
+    needs: images
+    if: github.ref == 'refs/heads/main'   # після кожного злиття в main і вручну з main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: {}             # токен GitHub не потрібен: на сервер заходимо ключем deploy
+    environment: production     # секрети викладки; environment дозволений лише для main
+    concurrency:                # одна викладка за раз; та, що чекає, поступається новішій (cancelled), поточна не зупиняється
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - name: Викладка на сервер
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}    # відбиток сервера: підмінений сервер ключ не отримає
+          HOST: ${{ vars.DEPLOY_HOST }}
+          BACKEND: ${{ needs.images.outputs.backend }}
+          MIGRATIONS: ${{ needs.images.outputs.migrations }}
+          NGINX: ${{ needs.images.outputs.nginx }}
+        run: |
+          umask 077                 # ключ одразу з правами лише для власника
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # На сервері ключ deploy запускає лише скрипт викладки, рядок команди — його аргументи
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              "deploy@$HOST" deploy "$GITHUB_SHA" "$BACKEND" "$MIGRATIONS" "$NGINX"
+      - name: Прибрати ключ
+        if: always()
+        run: rm -f ~/.ssh/deploy
