@@ -1,6 +1,7 @@
 using FutureShopBackend.Application.Interfaces;
 using FutureShopBackend.Domain.Entities;
 using FutureShopBackend.Infrastructure.Auth;
+using FutureShopBackend.Infrastructure.Payments;
 using FutureShopBackend.Infrastructure.Persistence;
 using FutureShopBackend.Infrastructure.Services;
 using Microsoft.AspNetCore.Identity;
@@ -55,6 +56,9 @@ namespace FutureShopBackend.Infrastructure
             services.AddScoped<ICartService>(sp => sp.GetRequiredService<CommerceService>());
             services.AddScoped<IWishlistService>(sp => sp.GetRequiredService<CommerceService>());
             services.AddScoped<IOrderService>(sp => sp.GetRequiredService<CommerceService>());
+            // Stripe payment gateway (isolated in Infrastructure) and order payment service
+            services.Configure<StripeOptions>(configuration.GetSection(StripeOptions.SectionName));
+            services.AddScoped<IPaymentGateway, StripePaymentGateway>();
             services.AddScoped<IPaymentService, PaymentService>();
 
             // Reviews and automatic product/seller rating recalculation service

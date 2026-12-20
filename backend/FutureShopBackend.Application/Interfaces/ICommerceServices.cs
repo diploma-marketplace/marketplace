@@ -39,12 +39,14 @@ public interface IOrderService
 }
 
 /// <summary>
-/// Application service contract for sandbox/test order payments (no real card details stored).
+/// Application service contract for order payments via Stripe invoices (no real card details stored).
 /// </summary>
 public interface IPaymentService
 {
     Task<PaymentDetailsResponse> ProcessTestCheckoutAsync(TestCheckoutRequest request, CancellationToken cancellationToken = default);
     Task<PaymentDetailsResponse> InitiateTestPaymentAsync(InitiateTestPaymentRequest request, CancellationToken cancellationToken = default);
     Task<PaymentDetailsResponse> ConfirmTestPaymentAsync(int paymentId, ConfirmTestPaymentRequest request, CancellationToken cancellationToken = default);
+    Task<PaymentDetailsResponse> CancelPaymentAsync(int paymentId, CancellationToken cancellationToken = default);
     Task<PaymentDetailsResponse> GetPaymentByOrderIdAsync(int orderId, CancellationToken cancellationToken = default);
+    Task HandleWebhookAsync(string payload, string signatureHeader, CancellationToken cancellationToken = default);
 }

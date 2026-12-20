@@ -22,6 +22,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
     public DbSet<WishlistItem> Wishlists => Set<WishlistItem>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<Report> Reports => Set<Report>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
@@ -247,6 +248,29 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
                 .HasForeignKey(i => i.ProductId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(i => i.Seller).WithMany(u => u.SoldOrderItems)
                 .HasForeignKey(i => i.SellerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ───────── PAYMENT_TRANSACTIONS ─────────
+        b.Entity<PaymentTransaction>(e =>
+        {
+            e.ToTable("payment_transactions", t =>
+            {
+                t.HasCheckConstraint("ck_payment_transactions_amount_non_negative", "amount >= 0");
+            });
+            e.Property(p => p.Amount).HasPrecision(12, 2);
+            e.Property(p => p.Method).HasConversion(Lower<PaymentMethod>()).HasMaxLength(30);
+            e.Property(p => p.Status).HasConversion(Lower<PaymentStatus>()).HasMaxLength(20)
+                .HasDefaultValue(PaymentStatus.Pending);
+            e.Property(p => p.ProviderReference).HasMaxLength(128);
+            e.Property(p => p.PaymentUrl).HasMaxLength(1000);
+            e.Property(p => p.TokenReference).HasMaxLength(128);
+            e.Property(p => p.CreatedAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(p => p.OrderId);
+            e.HasIndex(p => p.ProviderReference);
+
+            e.HasOne(p => p.Order).WithMany()
+                .HasForeignKey(p => p.OrderId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // ───────── REVIEWS ─────────
