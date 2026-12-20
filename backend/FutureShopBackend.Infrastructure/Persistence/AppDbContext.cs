@@ -29,6 +29,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<Message> Messages => Set<Message>();
+    public DbSet<SellerVerificationRequest> SellerVerificationRequests => Set<SellerVerificationRequest>();
 
     // Converts an Enum value to a lowercase string representation ("pending", "fop", "new", etc.)
     private static ValueConverter<TEnum, string> Lower<TEnum>() where TEnum : struct, Enum
@@ -403,6 +404,29 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
                 .HasForeignKey(m => m.ConversationId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(m => m.Sender).WithMany()
                 .HasForeignKey(m => m.SenderId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ───────── SELLER VERIFICATION REQUESTS ─────────
+        b.Entity<SellerVerificationRequest>(e =>
+        {
+            e.ToTable("seller_verification_requests");
+            e.Property(v => v.SellerType).HasConversion(Lower<SellerType>()).HasMaxLength(20);
+            e.Property(v => v.LegalEntityName).IsRequired().HasMaxLength(200);
+            e.Property(v => v.TaxIdentificationCode).IsRequired().HasMaxLength(20);
+            e.Property(v => v.LegalAddress).IsRequired().HasMaxLength(300);
+            e.Property(v => v.BankIban).IsRequired().HasMaxLength(34);
+            e.Property(v => v.Status).HasConversion(Lower<VerificationStatus>()).HasMaxLength(20)
+                .HasDefaultValue(VerificationStatus.Pending);
+            e.Property(v => v.ReviewerComment).HasMaxLength(1000);
+            e.Property(v => v.SubmittedAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(v => new { v.UserId, v.SubmittedAt });
+            e.HasIndex(v => v.Status);
+
+            e.HasOne(v => v.User).WithMany(u => u.VerificationRequests)
+                .HasForeignKey(v => v.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(v => v.ReviewedByUser).WithMany()
+                .HasForeignKey(v => v.ReviewedByUserId).OnDelete(DeleteBehavior.SetNull);
         });
     }
 }

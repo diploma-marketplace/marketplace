@@ -71,6 +71,12 @@ public class SellerVerificationTests
         user.BankIban.Should().Be("UA213223130000026007233566001");
         user.VerificationStatus.Should().Be(VerificationStatus.Pending);
         user.VerificationSubmittedAt.Should().NotBeNull();
+
+        var historyRecord = db.SellerVerificationRequests.Single(v => v.UserId == 10);
+        response.VerificationId.Should().Be(historyRecord.Id);
+        historyRecord.SellerType.Should().Be(SellerType.FOP);
+        historyRecord.TaxIdentificationCode.Should().Be("1234567899");
+        historyRecord.Status.Should().Be(VerificationStatus.Pending);
     }
 
     [Theory]
@@ -145,6 +151,12 @@ public class SellerVerificationTests
         user.BankIban.Should().Be("UA213223130000026007233566001");
         user.VerificationStatus.Should().Be(VerificationStatus.Pending);
         user.VerificationSubmittedAt.Should().NotBeNull();
+
+        var historyRecord = db.SellerVerificationRequests.Single(v => v.UserId == 30);
+        response.VerificationId.Should().Be(historyRecord.Id);
+        historyRecord.SellerType.Should().Be(SellerType.Company);
+        historyRecord.TaxIdentificationCode.Should().Be("12345678");
+        historyRecord.Status.Should().Be(VerificationStatus.Pending);
     }
 
     [Theory]

@@ -248,27 +248,45 @@ public sealed class UserService(
                 "BANK_IBAN_REQUIRED");
         }
 
+        var submittedAt = DateTime.UtcNow;
+        var legalEntityName = request.LegalEntityName.Trim();
+        var legalAddress = request.LegalAddress.Trim();
+        var bankIban = request.BankIban.Replace(" ", string.Empty).Trim().ToUpperInvariant();
+
         user.SellerType = sellerType;
         user.TaxIdentificationCode = taxCode;
-        user.CompanyName = request.LegalEntityName.Trim();
-        user.Address = request.LegalAddress.Trim();
-        user.BankIban = request.BankIban.Replace(" ", string.Empty).Trim().ToUpperInvariant();
+        user.CompanyName = legalEntityName;
+        user.Address = legalAddress;
+        user.BankIban = bankIban;
 
         user.VerificationStatus = VerificationStatus.Pending;
-        user.VerificationSubmittedAt = DateTime.UtcNow;
+        user.VerificationSubmittedAt = submittedAt;
+
+        var verificationRequest = new SellerVerificationRequest
+        {
+            UserId = user.Id,
+            SellerType = sellerType,
+            LegalEntityName = legalEntityName,
+            TaxIdentificationCode = taxCode,
+            LegalAddress = legalAddress,
+            BankIban = bankIban,
+            Status = VerificationStatus.Pending,
+            SubmittedAt = submittedAt
+        };
+        db.SellerVerificationRequests.Add(verificationRequest);
 
         await db.SaveChangesAsync(cancellationToken);
 
         return new SellerVerificationResponse
         {
-            VerificationId = user.Id,
+            VerificationId = verificationRequest.Id,
             UserId = user.Id,
-            LegalEntityName = user.CompanyName,
-            TaxIdentificationCode = user.TaxIdentificationCode,
-            LegalAddress = user.Address,
-            BankIban = user.BankIban,
-            Status = user.VerificationStatus,
-            SubmittedAt = ToUtcOffset(user.VerificationSubmittedAt.Value)
+            LegalEntityName = legalEntityName,
+            TaxIdentificationCode = taxCode,
+            LegalAddress = legalAddress,
+            BankIban = bankIban,
+            Status = verificationRequest.Status,
+            SubmittedAt = ToUtcOffset(verificationRequest.SubmittedAt)
         };
     }
 
