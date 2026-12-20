@@ -39,10 +39,13 @@ public sealed class RejectRealCardDataAttribute : Attribute, IAsyncResourceFilte
                 {
                     var logger = context.HttpContext.RequestServices?
                         .GetService<ILogger<RejectRealCardDataAttribute>>();
+                    var sanitizedPath = (request.Path.Value ?? string.Empty)
+                        .Replace("\r", string.Empty)
+                        .Replace("\n", string.Empty);
                     // Log only the route and rejection code; never log the rejected body or card values.
                     logger?.LogWarning(
                         "Rejected payment request to {Path} due to prohibited bank card data ({ErrorCode}).",
-                        request.Path,
+                        sanitizedPath,
                         ex.Code);
 
                     context.Result = new BadRequestObjectResult(new ApiErrorResponse
