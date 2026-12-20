@@ -55,6 +55,7 @@ namespace FutureShopBackend.Infrastructure
             services.AddScoped<ICartService>(sp => sp.GetRequiredService<CommerceService>());
             services.AddScoped<IWishlistService>(sp => sp.GetRequiredService<CommerceService>());
             services.AddScoped<IOrderService>(sp => sp.GetRequiredService<CommerceService>());
+            services.AddScoped<IPaymentService, PaymentService>();
 
             // Reviews and automatic product/seller rating recalculation service
             services.AddScoped<IReviewService, ReviewService>();

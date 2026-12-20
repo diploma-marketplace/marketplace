@@ -43,6 +43,7 @@ public interface IOrderService
 /// </summary>
 public interface IPaymentService
 {
+    Task<PaymentDetailsResponse> ProcessTestCheckoutAsync(TestCheckoutRequest request, CancellationToken cancellationToken = default);
     Task<PaymentDetailsResponse> InitiateTestPaymentAsync(InitiateTestPaymentRequest request, CancellationToken cancellationToken = default);
     Task<PaymentDetailsResponse> ConfirmTestPaymentAsync(int paymentId, ConfirmTestPaymentRequest request, CancellationToken cancellationToken = default);
     Task<PaymentDetailsResponse> GetPaymentByOrderIdAsync(int orderId, CancellationToken cancellationToken = default);

@@ -17,6 +17,25 @@ namespace FutureShopBackend.Api.Controllers;
 public class PaymentsController(IPaymentService paymentService) : ControllerBase
 {
     /// <summary>
+    /// Simulates a test checkout payment using a fake/sandbox token (rejects real bank card numbers).
+    /// </summary>
+    /// <param name="request">Order identifier and fake test token.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    [HttpPost("/api/payment/test-checkout")]
+    [ProducesResponseType(typeof(PaymentDetailsResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PaymentDetailsResponse>> TestCheckout(
+        [FromBody] TestCheckoutRequest request,
+        CancellationToken cancellationToken)
+    {
+        var payment = await paymentService.ProcessTestCheckoutAsync(request, cancellationToken);
+        return Ok(payment);
+    }
+
+    /// <summary>
     /// Initiates a sandbox/test payment session for an order.
     /// </summary>
     /// <param name="request">Target order identifier.</param>

@@ -163,6 +163,24 @@ public sealed record ConfirmTestPaymentRequest
 }
 
 /// <summary>
+/// Request payload for simulating a test checkout payment with a fake/sandbox token.
+/// Real bank card numbers (PAN/CVV) are strictly rejected and never stored.
+/// </summary>
+public sealed record TestCheckoutRequest
+{
+    [Required]
+    public int OrderId { get; init; }
+
+    /// <summary>Fake/sandbox payment token (e.g. "tok_test_success" or "tok_test_fail"). Real card numbers are rejected.</summary>
+    [Required]
+    [StringLength(128, MinimumLength = 3)]
+    public required string FakeToken { get; init; }
+
+    /// <summary>Whether the simulated payment should succeed (default: true). Ignored when a failure token is passed.</summary>
+    public bool SimulateSuccess { get; init; } = true;
+}
+
+/// <summary>
 /// Sandbox payment status and transaction metadata.
 /// </summary>
 public sealed record PaymentDetailsResponse
@@ -173,6 +191,8 @@ public sealed record PaymentDetailsResponse
     public PaymentMethod Method { get; init; }
     public PaymentStatus Status { get; init; }
     public string? SandboxTransactionReference { get; init; }
+    /// <summary>Hosted Stripe invoice payment URL where the buyer can complete payment.</summary>
+    public string? PaymentUrl { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? ProcessedAt { get; init; }
 }
