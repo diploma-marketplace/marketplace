@@ -35,20 +35,20 @@ public sealed class RejectRealCardDataAttribute : Attribute, IAsyncResourceFilte
                     using var doc = JsonDocument.Parse(rawBody);
                     SandboxPaymentGuard.ValidateJsonPayload(doc.RootElement);
                 }
-                catch (BadRequestException ex) when (ex.ErrorCode == SandboxPaymentGuard.RealCardDataErrorCode)
+                catch (BadRequestException ex) when (ex.Code == SandboxPaymentGuard.RealCardDataErrorCode)
                 {
-                    var logger = context.HttpContext.RequestServices
+                    var logger = context.HttpContext.RequestServices?
                         .GetService<ILogger<RejectRealCardDataAttribute>>();
                     // Log only the route and rejection code; never log the rejected body or card values.
                     logger?.LogWarning(
                         "Rejected payment request to {Path} due to prohibited bank card data ({ErrorCode}).",
                         request.Path,
-                        ex.ErrorCode);
+                        ex.Code);
 
                     context.Result = new BadRequestObjectResult(new ApiErrorResponse
                     {
                         Status = StatusCodes.Status400BadRequest,
-                        Code = ex.ErrorCode,
+                        Code = ex.Code,
                         Message = ex.Message,
                         TraceId = Activity.Current?.Id ?? context.HttpContext.TraceIdentifier,
                         Timestamp = DateTimeOffset.UtcNow
