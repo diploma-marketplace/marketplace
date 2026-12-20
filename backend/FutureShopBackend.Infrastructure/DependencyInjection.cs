@@ -34,13 +34,18 @@ namespace FutureShopBackend.Infrastructure
             // Current user context accessor for RBAC and resource ownership verification
             services.AddHttpContextAccessor();
             services.AddScoped<ICurrentUserService, CurrentUserService>();
+            services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, ProductOwnerAuthorizationHandler>();
+            services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, DirectOwnerAuthorizationHandler>();
 
             // User and public seller profile services
+            services.AddScoped<IAuthService, AuthService>();
             services.AddScoped<UserService>();
             services.AddScoped<IUserService>(sp => sp.GetRequiredService<UserService>());
             services.AddScoped<ISellerService>(sp => sp.GetRequiredService<UserService>());
 
-            // Catalog, search, filtering, and category services
+            // Catalog, search, filtering, brand, and category services
+            services.AddScoped<IPhotoUploadService, PhotoUploadService>();
+            services.AddScoped<IBrandService, BrandService>();
             services.AddScoped<CatalogService>();
             services.AddScoped<IProductService>(sp => sp.GetRequiredService<CatalogService>());
             services.AddScoped<ICategoryService>(sp => sp.GetRequiredService<CatalogService>());
@@ -53,6 +58,20 @@ namespace FutureShopBackend.Infrastructure
 
             // Reviews and automatic product/seller rating recalculation service
             services.AddScoped<IReviewService, ReviewService>();
+
+            // Buyer-seller direct messaging conversations
+            services.AddScoped<IConversationService, ConversationService>();
+
+            // User complaints, moderation reports, and private platform administration
+            services.AddScoped<IReportService, ReportService>();
+            services.AddScoped<IAdminService, AdminService>();
+
+            // User notifications, wishlist price-drop alerting, and transactional email delivery
+            services.AddSingleton<IPriceDropEmailTemplateRenderer, PriceDropEmailTemplateRenderer>();
+            services.AddScoped<IEmailSender, SmtpEmailSender>();
+            services.AddScoped<NotificationService>();
+            services.AddScoped<INotificationService>(sp => sp.GetRequiredService<NotificationService>());
+            services.AddScoped<IPriceDropNotificationService>(sp => sp.GetRequiredService<NotificationService>());
 
             return services;
         }

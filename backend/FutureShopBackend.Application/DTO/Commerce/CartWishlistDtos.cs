@@ -85,5 +85,17 @@ public sealed record WishlistItemDto
     /// <summary>Indicates whether the current price is lower than when added to the wishlist.</summary>
     public bool IsPriceDropped => CurrentPriceUah < PriceAtAdditionUah;
 
+    /// <summary>Indicates whether the user is subscribed to price-drop notifications for this wishlist item.</summary>
+    public bool TrackPriceDrop { get; init; } = true;
+
     public DateTimeOffset AddedAt { get; init; }
+}
+
+/// <summary>
+/// Request payload for enabling or disabling price-drop tracking on a wishlist item.
+/// </summary>
+public sealed record UpdateWishlistTrackingRequest
+{
+    [Required]
+    public bool TrackPriceDrop { get; init; }
 }

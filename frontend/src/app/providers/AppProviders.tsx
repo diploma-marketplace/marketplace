@@ -1,4 +1,3 @@
-
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthModalProvider, AuthProvider } from '@/features/auth';

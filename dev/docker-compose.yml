@@ -1,13 +1,13 @@
-# Локальна база для розробки (НЕ для сервера). Запуск з кореня репозиторію:
+# Локальне середовище для розробки (НЕ для сервера). Запуск з кореня репозиторію:
 #   docker compose -f dev/docker-compose.yml up -d
-#   З бекендом: docker compose -f dev/docker-compose.yml --profile api up -d --build
+#   Піднімає PostgreSQL, Redis і Backend API. Після змін у коді backend: up -d --build
 # Однаково працює на Windows, macOS і Linux. Інструкція: dev/README.md
 name: marketplace-dev
 
 services:
   # PostgreSQL тієї ж версії, що й база в Azure
   db:
-    image: postgres:17.11             # як в Azure; версію оновлюємо через PR
+    image: postgres:17.12             # як в Azure; версію оновлюємо через PR
     environment:
       POSTGRES_USER: postgres         # адмін (в Azure це mpadmin), застосунок під ним не ходить
       POSTGRES_PASSWORD: postgres_dev # лише для локальної бази, не секрет
@@ -24,7 +24,6 @@ services:
 
   # Backend (ASP.NET Core) - API на http://localhost:8080, Swagger: /swagger
   api:
-    profiles: ["api"]                 # не стартує з `up -d`; запуск: --profile api
     build:
       context: ../backend
       dockerfile: FutureShopBackend/Dockerfile
@@ -43,7 +42,7 @@ services:
 
   # Redis - сховище сесій автентифікації
   redis:
-    image: redis:8.10.3-alpine
+    image: redis:8.12.0-alpine
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:

@@ -11,8 +11,10 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
     public DbSet<Category> Categories => Set<Category>();
+    public DbSet<Brand> Brands => Set<Brand>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
+    public DbSet<ProductPriceHistory> ProductPriceHistories => Set<ProductPriceHistory>();
     public DbSet<ProductAttribute> Attributes => Set<ProductAttribute>();
     public DbSet<ProductAttributeValue> ProductAttributeValues => Set<ProductAttributeValue>();
     public DbSet<Cart> Carts => Set<Cart>();
@@ -21,6 +23,13 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<Review> Reviews => Set<Review>();
+    public DbSet<Report> Reports => Set<Report>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<PlatformSetting> PlatformSettings => Set<PlatformSetting>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+    public DbSet<Message> Messages => Set<Message>();
+    public DbSet<SellerVerificationRequest> SellerVerificationRequests => Set<SellerVerificationRequest>();
 
     // Converts an Enum value to a lowercase string representation ("pending", "fop", "new", etc.)
     private static ValueConverter<TEnum, string> Lower<TEnum>() where TEnum : struct, Enum
@@ -30,13 +39,14 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
     {
         base.OnModelCreating(b); // Identity tables (asp_net_*), snake_case naming via UseSnakeCaseNamingConvention()
 
-        // ───────── ROLES (+ seed: admin, company, user) ─────────
+        // ───────── ROLES (+ seed: admin, company, user, guest) ─────────
         b.Entity<ApplicationRole>(e =>
         {
             e.HasData(
                 new ApplicationRole { Id = 1, Name = "admin", NormalizedName = "ADMIN", ConcurrencyStamp = "role-admin-v1" },
                 new ApplicationRole { Id = 2, Name = "company", NormalizedName = "COMPANY", ConcurrencyStamp = "role-company-v1" },
-                new ApplicationRole { Id = 3, Name = "user", NormalizedName = "USER", ConcurrencyStamp = "role-user-v1" });
+                new ApplicationRole { Id = 3, Name = "user", NormalizedName = "USER", ConcurrencyStamp = "role-user-v1" },
+                new ApplicationRole { Id = 4, Name = "guest", NormalizedName = "GUEST", ConcurrencyStamp = "role-guest-v1" });
         });
 
         // ───────── USERS ─────────
@@ -48,6 +58,9 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             e.Property(u => u.FullName).IsRequired().HasMaxLength(200);
             e.Property(u => u.AvatarUrl).HasMaxLength(500);
             e.Property(u => u.SellerType).HasConversion(Lower<SellerType>()).HasMaxLength(20);
+            e.Property(u => u.AccountStatus).HasConversion(Lower<AccountStatus>()).HasMaxLength(30)
+                .HasDefaultValue(AccountStatus.Active)
+                .HasSentinel(AccountStatus.Active);
             e.Property(u => u.VerificationStatus).HasConversion(Lower<VerificationStatus>()).HasMaxLength(20)
                 .HasDefaultValue(VerificationStatus.NotSubmitted);
             e.Property(u => u.CompanyName).HasMaxLength(200);
@@ -61,7 +74,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             e.Property(u => u.PreferredLanguage).HasConversion(Lower<InterfaceLanguage>()).HasMaxLength(10)
                 .HasDefaultValue(InterfaceLanguage.Uk);
             e.Property(u => u.PreferredTheme).HasConversion(Lower<ThemeMode>()).HasMaxLength(20)
-                .HasDefaultValue(ThemeMode.System);
+                .HasDefaultValue(ThemeMode.System)
+                .HasSentinel(ThemeMode.System);
             e.Property(u => u.Rating).HasPrecision(3, 2).HasDefaultValue(0m);
             e.Property(u => u.CreatedAt).HasDefaultValueSql("now()");
 
@@ -84,6 +98,16 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
                 .HasForeignKey(c => c.ParentId).OnDelete(DeleteBehavior.Restrict);
         });
 
+        // ───────── BRANDS ─────────
+        b.Entity<Brand>(e =>
+        {
+            e.ToTable("brands");
+            e.Property(br => br.Name).IsRequired().HasMaxLength(120);
+            e.Property(br => br.Slug).IsRequired().HasMaxLength(120);
+            e.Property(br => br.LogoUrl).HasMaxLength(500);
+            e.HasIndex(br => br.Slug).IsUnique();
+        });
+
         // ───────── PRODUCTS ─────────
         b.Entity<Product>(e =>
         {
@@ -94,10 +118,15 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             });
 
             e.Property(p => p.Title).IsRequired().HasMaxLength(300);
+            e.Property(p => p.Sku).HasMaxLength(100);
+            e.HasIndex(p => p.Sku);
             e.Property(p => p.Description).HasColumnType("text");
             e.Property(p => p.Price).HasPrecision(12, 2);
             e.Property(p => p.Condition).HasConversion(Lower<ProductCondition>()).HasMaxLength(20)
                 .HasDefaultValue(ProductCondition.New);
+            e.Property(p => p.Status).HasConversion(Lower<ProductStatus>()).HasMaxLength(30)
+                .HasDefaultValue(ProductStatus.Active)
+                .HasSentinel(ProductStatus.Active);
             e.Property(p => p.IsMarketplace).HasDefaultValue(false);
             e.Property(p => p.Rating).HasPrecision(3, 2).HasDefaultValue(0m);
             e.Property(p => p.ReviewsCount).HasDefaultValue(0);
@@ -108,6 +137,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
                 .HasForeignKey(p => p.SellerId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(p => p.Category).WithMany(c => c.Products)
                 .HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(p => p.Brand).WithMany(br => br.Products)
+                .HasForeignKey(p => p.BrandId).OnDelete(DeleteBehavior.SetNull);
         });
 
         // ───────── PRODUCT_IMAGES ─────────
@@ -172,6 +203,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             e.ToTable("wishlists");
             e.HasIndex(w => new { w.UserId, w.ProductId }).IsUnique();
             e.Property(w => w.PriceAtAddition).HasPrecision(12, 2).HasDefaultValue(0m);
+            e.Property(w => w.TrackPriceDrop).HasDefaultValue(true).HasSentinel(true);
             e.Property(w => w.CreatedAt).HasDefaultValueSql("now()");
 
             e.HasOne(w => w.User).WithMany(u => u.WishlistItems)
@@ -237,6 +269,164 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
                 .HasForeignKey(r => r.ProductId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(r => r.Seller).WithMany(u => u.ReceivedReviews)
                 .HasForeignKey(r => r.SellerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ───────── REPORTS ─────────
+        b.Entity<Report>(e =>
+        {
+            e.ToTable("reports");
+            e.Property(r => r.TargetType).HasConversion(Lower<ReportTargetType>()).HasMaxLength(20);
+            e.Property(r => r.Reason).IsRequired().HasMaxLength(200);
+            e.Property(r => r.Comment).HasColumnType("text");
+            e.Property(r => r.Status).HasConversion(Lower<ReportStatus>()).HasMaxLength(20)
+                .HasDefaultValue(ReportStatus.Pending);
+            e.Property(r => r.CreatedAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(r => new { r.TargetType, r.TargetId });
+
+            e.HasOne(r => r.User).WithMany()
+                .HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ───────── AUDIT_LOGS ─────────
+        b.Entity<AuditLog>(e =>
+        {
+            e.ToTable("audit_logs");
+            e.Property(a => a.ActorEmail).IsRequired().HasMaxLength(256);
+            e.Property(a => a.Action).IsRequired().HasMaxLength(100);
+            e.Property(a => a.TargetEntityType).IsRequired().HasMaxLength(100);
+            e.Property(a => a.TargetEntityId).IsRequired().HasMaxLength(100);
+            e.Property(a => a.Details).HasColumnType("text");
+            e.Property(a => a.OccurredAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(a => a.OccurredAt);
+
+            e.HasOne(a => a.ActorUser).WithMany()
+                .HasForeignKey(a => a.ActorUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ───────── PLATFORM_SETTINGS (singleton row Id = 1) ─────────
+        b.Entity<PlatformSetting>(e =>
+        {
+            e.ToTable("platform_settings", t =>
+            {
+                t.HasCheckConstraint("ck_platform_settings_user_limit_positive", "default_user_active_listings_limit > 0");
+                t.HasCheckConstraint("ck_platform_settings_fop_limit_positive", "verified_fop_active_listings_limit > 0");
+                t.HasCheckConstraint("ck_platform_settings_commission_range", "commission_percentage >= 0 AND commission_percentage <= 100");
+            });
+
+            e.Property(s => s.DefaultUserActiveListingsLimit).HasDefaultValue(20);
+            e.Property(s => s.VerifiedFopActiveListingsLimit).HasDefaultValue(200);
+            e.Property(s => s.CommissionPercentage).HasPrecision(5, 2).HasDefaultValue(5.0m);
+            e.Property(s => s.EnabledDeliveryMethods).IsRequired().HasMaxLength(200);
+            e.Property(s => s.EnabledPaymentMethods).IsRequired().HasMaxLength(200);
+            e.Property(s => s.UpdatedAt).HasDefaultValueSql("now()");
+
+            e.HasData(new PlatformSetting
+            {
+                Id = 1,
+                DefaultUserActiveListingsLimit = 20,
+                VerifiedFopActiveListingsLimit = 200,
+                CommissionPercentage = 5.0m,
+                EnabledDeliveryMethods = "Courier,PostOffice,Pickup",
+                EnabledPaymentMethods = "TestCard,CashOnDelivery",
+                UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+            });
+        });
+
+        // ───────── PRODUCT_PRICE_HISTORIES ─────────
+        b.Entity<ProductPriceHistory>(e =>
+        {
+            e.ToTable("product_price_histories");
+            e.Property(h => h.OldPrice).HasPrecision(12, 2);
+            e.Property(h => h.NewPrice).HasPrecision(12, 2);
+            e.Property(h => h.ChangedAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(h => new { h.ProductId, h.ChangedAt });
+
+            e.HasOne(h => h.Product).WithMany(p => p.PriceHistories)
+                .HasForeignKey(h => h.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ───────── NOTIFICATIONS ─────────
+        b.Entity<Notification>(e =>
+        {
+            e.ToTable("notifications");
+            e.Property(n => n.Title).IsRequired().HasMaxLength(200);
+            e.Property(n => n.Message).IsRequired().HasMaxLength(1000);
+            e.Property(n => n.Type).IsRequired().HasMaxLength(50);
+            e.Property(n => n.RelatedEntityType).HasMaxLength(50);
+            e.Property(n => n.EventKey).HasMaxLength(120);
+            e.Property(n => n.IsRead).HasDefaultValue(false);
+            e.Property(n => n.CreatedAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(n => n.UserId);
+            e.HasIndex(n => new { n.UserId, n.IsRead });
+            e.HasIndex(n => new { n.UserId, n.EventKey })
+                .IsUnique()
+                .HasFilter("event_key IS NOT NULL");
+
+            e.HasOne(n => n.User).WithMany()
+                .HasForeignKey(n => n.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ───────── CONVERSATIONS ─────────
+        b.Entity<Conversation>(e =>
+        {
+            e.ToTable("conversations");
+            e.Property(c => c.CreatedAt).HasDefaultValueSql("now()");
+            e.Property(c => c.LastMessageAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(c => new { c.ProductId, c.BuyerId, c.SellerId }).IsUnique();
+            e.HasIndex(c => c.BuyerId);
+            e.HasIndex(c => c.SellerId);
+
+            e.HasOne(c => c.Product).WithMany()
+                .HasForeignKey(c => c.ProductId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(c => c.Buyer).WithMany()
+                .HasForeignKey(c => c.BuyerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(c => c.Seller).WithMany()
+                .HasForeignKey(c => c.SellerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ───────── MESSAGES ─────────
+        b.Entity<Message>(e =>
+        {
+            e.ToTable("messages");
+            e.Property(m => m.Content).IsRequired().HasMaxLength(2000);
+            e.Property(m => m.IsRead).HasDefaultValue(false);
+            e.Property(m => m.CreatedAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(m => new { m.ConversationId, m.CreatedAt });
+            e.HasIndex(m => new { m.ConversationId, m.IsRead });
+
+            e.HasOne(m => m.Conversation).WithMany(c => c.Messages)
+                .HasForeignKey(m => m.ConversationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(m => m.Sender).WithMany()
+                .HasForeignKey(m => m.SenderId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ───────── SELLER VERIFICATION REQUESTS ─────────
+        b.Entity<SellerVerificationRequest>(e =>
+        {
+            e.ToTable("seller_verification_requests");
+            e.Property(v => v.SellerType).HasConversion(Lower<SellerType>()).HasMaxLength(20);
+            e.Property(v => v.LegalEntityName).IsRequired().HasMaxLength(200);
+            e.Property(v => v.TaxIdentificationCode).IsRequired().HasMaxLength(20);
+            e.Property(v => v.LegalAddress).IsRequired().HasMaxLength(300);
+            e.Property(v => v.BankIban).IsRequired().HasMaxLength(34);
+            e.Property(v => v.Status).HasConversion(Lower<VerificationStatus>()).HasMaxLength(20)
+                .HasDefaultValue(VerificationStatus.Pending);
+            e.Property(v => v.ReviewerComment).HasMaxLength(1000);
+            e.Property(v => v.SubmittedAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(v => new { v.UserId, v.SubmittedAt });
+            e.HasIndex(v => v.Status);
+
+            e.HasOne(v => v.User).WithMany(u => u.VerificationRequests)
+                .HasForeignKey(v => v.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(v => v.ReviewedByUser).WithMany()
+                .HasForeignKey(v => v.ReviewedByUserId).OnDelete(DeleteBehavior.SetNull);
         });
     }
 }

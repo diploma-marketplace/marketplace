@@ -1,7 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { fetchFacets, fetchProducts } from './productApi';
+import {fetchFacets, fetchProductDetails, fetchProducts, fetchQuickView} from './productApi';
 import type { ProductQuery } from '../model/types';
-import { fetchProductDetails } from './productApi';
 
 export function useProducts(query: ProductQuery) {
   return useQuery({
@@ -24,5 +23,15 @@ export function useProduct(id: number | undefined) {
     queryKey: ['product', id],
     queryFn: ({ signal }) => fetchProductDetails(id as number, signal),
     enabled: id !== undefined && Number.isFinite(id),
+  });
+}
+
+export function useQuickView(id: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ['product', id, 'quick-view'],
+    queryFn: ({ signal }) => fetchQuickView(id, signal),
+    enabled: enabled,
+    staleTime: 120000,
+    placeholderData: keepPreviousData,
   });
 }

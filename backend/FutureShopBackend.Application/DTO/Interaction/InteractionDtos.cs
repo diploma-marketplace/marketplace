@@ -1,3 +1,4 @@
+using FutureShopBackend.Application.DTO.Common;
 using FutureShopBackend.Domain.Enums;
 using System.ComponentModel.DataAnnotations;
 
@@ -100,7 +101,54 @@ public sealed record ChatMessageDto
     public string SenderName { get; init; } = string.Empty;
     public string Content { get; init; } = string.Empty;
     public bool IsRead { get; init; }
+    public DateTimeOffset? ReadAt { get; init; }
     public DateTimeOffset SentAt { get; init; }
+}
+
+/// <summary>
+/// Query parameters for retrieving or incrementally polling messages within a conversation.
+/// </summary>
+public sealed record ConversationMessagesQuery : PaginationQuery
+{
+    /// <summary>Optional cursor returning only messages with ID strictly greater than this value (near-real-time polling).</summary>
+    public int? AfterMessageId { get; init; }
+
+    /// <summary>Optional UTC timestamp cursor returning only messages created strictly after this instant.</summary>
+    public DateTimeOffset? Since { get; init; }
+
+    /// <summary>Whether fetching messages should automatically mark incoming unread messages as read.</summary>
+    public bool MarkAsRead { get; init; } = true;
+}
+
+/// <summary>
+/// Summary of unread direct messages across all conversations for the authenticated user.
+/// </summary>
+public sealed record UnreadMessagesCountResponse
+{
+    public int TotalUnreadMessages { get; init; }
+    public int UnreadConversationsCount { get; init; }
+}
+
+/// <summary>
+/// Result returned after explicitly marking incoming messages in a conversation as read.
+/// </summary>
+public sealed record MarkMessagesReadResponse
+{
+    public int ConversationId { get; init; }
+    public int MarkedAsReadCount { get; init; }
+    public int TotalUnreadMessages { get; init; }
+    public DateTimeOffset ReadAt { get; init; }
+}
+
+/// <summary>
+/// Real-time SignalR event payload broadcast when a participant marks messages as read.
+/// </summary>
+public sealed record MessagesReadEventDto
+{
+    public int ConversationId { get; init; }
+    public int ReaderUserId { get; init; }
+    public int MarkedAsReadCount { get; init; }
+    public DateTimeOffset ReadAt { get; init; }
 }
 
 /// <summary>

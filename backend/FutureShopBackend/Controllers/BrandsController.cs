@@ -1,13 +1,14 @@
+using FutureShopBackend.Api.Attributes;
 using FutureShopBackend.Application.DTO.Catalog;
 using FutureShopBackend.Application.DTO.Common;
 using FutureShopBackend.Application.Interfaces;
-using Microsoft.AspNetCore.Authorization;
+using FutureShopBackend.Domain.Enums;
 using Microsoft.AspNetCore.Mvc;
 
 namespace FutureShopBackend.Api.Controllers;
 
 /// <summary>
-/// Manages product brands in the catalog.
+/// Manages product brands in the catalog (public read, Admin-only create/update/delete).
 /// </summary>
 [ApiController]
 [Route("api/brands")]
@@ -28,11 +29,25 @@ public class BrandsController(IBrandService brandService) : ControllerBase
     }
 
     /// <summary>
+    /// Retrieves a single brand by its identifier.
+    /// </summary>
+    /// <param name="brandId">Brand identifier.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    [HttpGet("{brandId:int}")]
+    [ProducesResponseType(typeof(BrandDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<BrandDto>> GetBrandById(int brandId, CancellationToken cancellationToken)
+    {
+        var brand = await brandService.GetBrandByIdAsync(brandId, cancellationToken);
+        return Ok(brand);
+    }
+
+    /// <summary>
     /// Creates a new brand (Admin role required).
     /// </summary>
     /// <param name="request">Brand creation payload.</param>
     /// <param name="cancellationToken">Request cancellation token.</param>
-    [Authorize(Roles = "Admin")]
+    [AuthorizeRoles(UserRole.Admin)]
     [HttpPost]
     [ProducesResponseType(typeof(BrandDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
@@ -43,7 +58,7 @@ public class BrandsController(IBrandService brandService) : ControllerBase
         CancellationToken cancellationToken)
     {
         var brand = await brandService.CreateBrandAsync(request, cancellationToken);
-        return CreatedAtAction(nameof(GetBrands), new { id = brand.Id }, brand);
+        return CreatedAtAction(nameof(GetBrandById), new { brandId = brand.Id }, brand);
     }
 
     /// <summary>
@@ -52,7 +67,7 @@ public class BrandsController(IBrandService brandService) : ControllerBase
     /// <param name="brandId">Brand identifier.</param>
     /// <param name="request">Updated brand payload.</param>
     /// <param name="cancellationToken">Request cancellation token.</param>
-    [Authorize(Roles = "Admin")]
+    [AuthorizeRoles(UserRole.Admin)]
     [HttpPut("{brandId:int}")]
     [ProducesResponseType(typeof(BrandDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
@@ -73,7 +88,7 @@ public class BrandsController(IBrandService brandService) : ControllerBase
     /// </summary>
     /// <param name="brandId">Brand identifier.</param>
     /// <param name="cancellationToken">Request cancellation token.</param>
-    [Authorize(Roles = "Admin")]
+    [AuthorizeRoles(UserRole.Admin)]
     [HttpDelete("{brandId:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]

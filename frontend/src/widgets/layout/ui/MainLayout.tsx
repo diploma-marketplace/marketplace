@@ -2,6 +2,7 @@ import { Outlet } from 'react-router-dom';
 import { Header } from '@/widgets/header';
 import { Footer } from '@/widgets/footer';
 import { AuthModal } from '@/widgets/auth-modal';
+import { CookieBanner } from '@/widgets/cookie-banner';
 import styles from './MainLayout.module.css';
 
 export function MainLayout() {
@@ -13,6 +14,7 @@ export function MainLayout() {
       </div>
       <Footer />
       <AuthModal />
+      <CookieBanner />
     </div>
   );
 }

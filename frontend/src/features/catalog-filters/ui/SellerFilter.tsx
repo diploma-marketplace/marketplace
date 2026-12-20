@@ -15,7 +15,7 @@ export function SellerFilter({ value, onChange }: Props) {
     { value: 'company', label: t('catalog.fromCompanies') },
     { value: 'fop', label: t('catalog.fromPrivateSellers') },
   ];
-  
+
   const toggle = (s: SellerType) =>
     onChange(value.includes(s) ? value.filter((v) => v !== s) : [...value, s]);
 

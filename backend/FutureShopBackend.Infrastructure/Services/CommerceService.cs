@@ -275,6 +275,7 @@ public sealed class CommerceService(
             {
                 w.ProductId,
                 w.PriceAtAddition,
+                w.TrackPriceDrop,
                 w.CreatedAt,
                 ProductTitle = w.Product.Title,
                 PrimaryImageUrl = w.Product.Images
@@ -295,7 +296,9 @@ public sealed class CommerceService(
                 SellerRoleId = w.Product.Seller.RoleId,
                 SellerAccountType = w.Product.Seller.SellerType,
                 SellerVerificationStatus = w.Product.Seller.VerificationStatus,
-                SellerRating = w.Product.Seller.Rating
+                SellerRating = w.Product.Seller.Rating,
+                SellerReviewsCount = db.Reviews.Count(r =>
+                    r.SellerId == w.Product.Seller.Id || (r.Product != null && r.Product.SellerId == w.Product.Seller.Id))
             })
             .ToListAsync(cancellationToken);
 
@@ -304,12 +307,13 @@ public sealed class CommerceService(
             ProductId = w.ProductId,
             PriceAtAdditionUah = w.PriceAtAddition > 0 ? w.PriceAtAddition : w.CurrentPrice,
             CurrentPriceUah = w.CurrentPrice,
+            TrackPriceDrop = w.TrackPriceDrop,
             AddedAt = new DateTimeOffset(DateTime.SpecifyKind(w.CreatedAt, DateTimeKind.Utc)),
             Product = new ProductCardDto
             {
                 Id = w.ProductId,
                 Title = w.ProductTitle,
-                Slug = GenerateSlug(w.ProductTitle, w.ProductId),
+                Slug = ServiceHelpers.GenerateSlug(w.ProductTitle, w.ProductId),
                 PrimaryImageUrl = w.PrimaryImageUrl,
                 PriceUah = w.CurrentPrice,
                 Condition = w.Condition,
@@ -323,11 +327,11 @@ public sealed class CommerceService(
                 Seller = new ProductSellerSummaryDto
                 {
                     Id = w.SellerId,
-                    DisplayName = ResolveSellerDisplayName(w.IsMarketplace, w.SellerRoleId, w.SellerCompanyName, w.SellerFullName),
-                    SellerType = ResolveSellerType(w.IsMarketplace, w.SellerRoleId, w.SellerAccountType),
+                    DisplayName = ServiceHelpers.ResolveSellerDisplayName(w.IsMarketplace, w.SellerRoleId, w.SellerCompanyName, w.SellerFullName),
+                    SellerType = ServiceHelpers.ResolveSellerType(w.IsMarketplace, w.SellerRoleId, w.SellerAccountType),
                     IsVerifiedSeller = w.IsMarketplace || w.SellerRoleId == 1 || w.SellerVerificationStatus == VerificationStatus.Approved,
                     Rating = (double)w.SellerRating,
-                    ReviewsCount = w.ReviewsCount
+                    ReviewsCount = w.SellerReviewsCount
                 }
             }
         }).ToList();
@@ -342,10 +346,12 @@ public sealed class CommerceService(
     }
 
     /// <summary>
-    /// Saves a product to the authenticated buyer's wishlist and records its price at addition.
+    /// Saves a product to the authenticated buyer's wishlist, records its price at addition,
+    /// and configures whether price-drop notifications are enabled.
     /// </summary>
     public async Task<WishlistItemDto> AddToWishlistAsync(
         int productId,
+        bool trackPriceDrop = true,
         CancellationToken cancellationToken = default)
     {
         var userId = RequireAuthenticatedUserId();
@@ -370,23 +376,72 @@ public sealed class CommerceService(
                 UserId = userId,
                 ProductId = productId,
                 PriceAtAddition = product.Price,
+                TrackPriceDrop = trackPriceDrop,
                 CreatedAt = DateTime.UtcNow
             };
             db.Wishlists.Add(existing);
             await db.SaveChangesAsync(cancellationToken);
         }
+        else if (existing.TrackPriceDrop != trackPriceDrop)
+        {
+            existing.TrackPriceDrop = trackPriceDrop;
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        return await BuildWishlistItemDtoAsync(product, existing, cancellationToken);
+    }
+
+    /// <summary>
+    /// Enables or disables price-drop notifications for a product already saved in the buyer's wishlist.
+    /// </summary>
+    public async Task<WishlistItemDto> UpdateWishlistTrackingAsync(
+        int productId,
+        bool trackPriceDrop,
+        CancellationToken cancellationToken = default)
+    {
+        var userId = RequireAuthenticatedUserId();
+        currentUser.EnsureOwner(userId);
+
+        var wishlistItem = await db.Wishlists
+            .FirstOrDefaultAsync(w => w.UserId == userId && w.ProductId == productId, cancellationToken)
+            ?? throw new NotFoundException($"Product with ID {productId} was not found in your wishlist.");
+
+        var product = await db.Products
+            .AsNoTracking()
+            .Where(p => p.Id == productId && !p.IsDeleted)
+            .Include(p => p.Category)
+            .Include(p => p.Seller)
+            .Include(p => p.Images)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new NotFoundException($"Product with ID {productId} was not found.");
+
+        wishlistItem.TrackPriceDrop = trackPriceDrop;
+        await db.SaveChangesAsync(cancellationToken);
+
+        return await BuildWishlistItemDtoAsync(product, wishlistItem, cancellationToken);
+    }
+
+    private async Task<WishlistItemDto> BuildWishlistItemDtoAsync(
+        Product product,
+        WishlistItem wishlistItem,
+        CancellationToken cancellationToken)
+    {
+        var sellerReviewsCount = await db.Reviews
+            .AsNoTracking()
+            .CountAsync(r => r.SellerId == product.Seller.Id || (r.Product != null && r.Product.SellerId == product.Seller.Id), cancellationToken);
 
         return new WishlistItemDto
         {
             ProductId = product.Id,
-            PriceAtAdditionUah = existing.PriceAtAddition > 0 ? existing.PriceAtAddition : product.Price,
+            PriceAtAdditionUah = wishlistItem.PriceAtAddition > 0 ? wishlistItem.PriceAtAddition : product.Price,
             CurrentPriceUah = product.Price,
-            AddedAt = new DateTimeOffset(DateTime.SpecifyKind(existing.CreatedAt, DateTimeKind.Utc)),
+            TrackPriceDrop = wishlistItem.TrackPriceDrop,
+            AddedAt = new DateTimeOffset(DateTime.SpecifyKind(wishlistItem.CreatedAt, DateTimeKind.Utc)),
             Product = new ProductCardDto
             {
                 Id = product.Id,
                 Title = product.Title,
-                Slug = GenerateSlug(product.Title, product.Id),
+                Slug = ServiceHelpers.GenerateSlug(product.Title, product.Id),
                 PrimaryImageUrl = product.Images.OrderBy(i => i.SortOrder).Select(i => i.FilePath).FirstOrDefault(),
                 PriceUah = product.Price,
                 Condition = product.Condition,
@@ -400,11 +455,11 @@ public sealed class CommerceService(
                 Seller = new ProductSellerSummaryDto
                 {
                     Id = product.Seller.Id,
-                    DisplayName = ResolveSellerDisplayName(product.IsMarketplace, product.Seller.RoleId, product.Seller.CompanyName, product.Seller.FullName),
-                    SellerType = ResolveSellerType(product.IsMarketplace, product.Seller.RoleId, product.Seller.SellerType),
+                    DisplayName = ServiceHelpers.ResolveSellerDisplayName(product.IsMarketplace, product.Seller.RoleId, product.Seller.CompanyName, product.Seller.FullName),
+                    SellerType = ServiceHelpers.ResolveSellerType(product.IsMarketplace, product.Seller.RoleId, product.Seller.SellerType),
                     IsVerifiedSeller = product.IsMarketplace || product.Seller.RoleId == 1 || product.Seller.VerificationStatus == VerificationStatus.Approved,
                     Rating = (double)product.Seller.Rating,
-                    ReviewsCount = product.ReviewsCount
+                    ReviewsCount = sellerReviewsCount
                 }
             }
         };
@@ -445,6 +500,14 @@ public sealed class CommerceService(
             .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken)
             ?? throw new UnauthorizedException();
 
+        // Only individual users and FOP accounts (RoleId 3) can act as buyers and place orders.
+        if (buyer.RoleId != 3)
+        {
+            throw new ForbiddenException(
+                "Only individual users and FOP accounts can place orders.",
+                "BUYER_ROLE_REQUIRED");
+        }
+
         var cartItems = await db.CartItems
             .Include(ci => ci.Product)
                 .ThenInclude(p => p.Seller)
@@ -475,12 +538,13 @@ public sealed class CommerceService(
         }
 
         var shippingAddress = $"{request.Shipping.City}, {request.Shipping.AddressOrBranch} ({request.Shipping.RecipientFullName}, {request.Shipping.RecipientPhone})";
-        var createdOrders = new List<OrderDetailsResponse>();
+        var stagedOrders = new List<(Order Order, ApplicationUser Seller, List<CartItem> GroupItems, decimal GroupTotal)>();
 
         foreach (var sellerGroup in cartItems.GroupBy(ci => ci.Product.SellerId))
         {
-            var seller = sellerGroup.First().Product.Seller;
-            var groupTotal = sellerGroup.Sum(ci => ci.Product.Price * ci.Quantity);
+            var groupItems = sellerGroup.ToList();
+            var seller = groupItems[0].Product.Seller;
+            var groupTotal = groupItems.Sum(ci => ci.Product.Price * ci.Quantity);
 
             var order = new Order
             {
@@ -492,7 +556,7 @@ public sealed class CommerceService(
                 CreatedAt = DateTime.UtcNow
             };
 
-            foreach (var ci in sellerGroup)
+            foreach (var ci in groupItems)
             {
                 ci.Product.StockQuantity -= ci.Quantity;
                 order.Items.Add(new OrderItem
@@ -506,34 +570,37 @@ public sealed class CommerceService(
             }
 
             db.Orders.Add(order);
-            db.CartItems.RemoveRange(sellerGroup);
-            await db.SaveChangesAsync(cancellationToken);
-
-            createdOrders.Add(new OrderDetailsResponse
-            {
-                Id = order.Id,
-                OrderNumber = $"ORD-{order.Id:D6}",
-                BuyerId = userId,
-                BuyerName = buyer.FullName,
-                SellerId = seller.Id,
-                SellerName = !string.IsNullOrWhiteSpace(seller.CompanyName) ? seller.CompanyName : seller.FullName,
-                Status = order.OrderStatus,
-                PaymentMethod = request.PaymentMethod,
-                PaymentStatus = order.PaymentStatus,
-                Shipping = request.Shipping,
-                Items = sellerGroup.Select(ci => new OrderItemDto
-                {
-                    ProductId = ci.ProductId,
-                    ProductTitle = ci.Product.Title,
-                    ProductImageUrl = ci.Product.Images.OrderBy(i => i.SortOrder).Select(i => i.FilePath).FirstOrDefault(),
-                    UnitPriceUah = ci.Product.Price,
-                    Quantity = ci.Quantity
-                }).ToList(),
-                TotalAmountUah = groupTotal,
-                CreatedAt = new DateTimeOffset(DateTime.SpecifyKind(order.CreatedAt, DateTimeKind.Utc)),
-                UpdatedAt = new DateTimeOffset(DateTime.SpecifyKind(order.CreatedAt, DateTimeKind.Utc))
-            });
+            stagedOrders.Add((order, seller, groupItems, groupTotal));
         }
+
+        // Persist all seller orders, stock decrements, and cart cleanup atomically in one SaveChanges call.
+        db.CartItems.RemoveRange(cartItems);
+        await db.SaveChangesAsync(cancellationToken);
+
+        var createdOrders = stagedOrders.Select(entry => new OrderDetailsResponse
+        {
+            Id = entry.Order.Id,
+            OrderNumber = $"ORD-{entry.Order.Id:D6}",
+            BuyerId = userId,
+            BuyerName = buyer.FullName,
+            SellerId = entry.Seller.Id,
+            SellerName = !string.IsNullOrWhiteSpace(entry.Seller.CompanyName) ? entry.Seller.CompanyName : entry.Seller.FullName,
+            Status = entry.Order.OrderStatus,
+            PaymentMethod = request.PaymentMethod,
+            PaymentStatus = entry.Order.PaymentStatus,
+            Shipping = request.Shipping,
+            Items = entry.GroupItems.Select(ci => new OrderItemDto
+            {
+                ProductId = ci.ProductId,
+                ProductTitle = ci.Product.Title,
+                ProductImageUrl = ci.Product.Images.OrderBy(i => i.SortOrder).Select(i => i.FilePath).FirstOrDefault(),
+                UnitPriceUah = ci.Product.Price,
+                Quantity = ci.Quantity
+            }).ToList(),
+            TotalAmountUah = entry.GroupTotal,
+            CreatedAt = new DateTimeOffset(DateTime.SpecifyKind(entry.Order.CreatedAt, DateTimeKind.Utc)),
+            UpdatedAt = new DateTimeOffset(DateTime.SpecifyKind(entry.Order.CreatedAt, DateTimeKind.Utc))
+        }).ToList();
 
         return new CheckoutOrdersResponse
         {
@@ -710,23 +777,68 @@ public sealed class CommerceService(
 
         var order = await db.Orders
             .Include(o => o.Items)
+                .ThenInclude(i => i.Product)
             .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken)
             ?? throw new NotFoundException($"Order with ID {orderId} was not found.");
 
-        var isParticipant = order.UserId == userId || order.Items.Any(i => i.SellerId == userId) || currentUser.IsAdmin;
-        if (!isParticipant)
+        var isBuyer = order.UserId == userId;
+        var isSeller = order.Items.Any(i => i.SellerId == userId);
+        var isAdmin = currentUser.IsAdmin;
+
+        if (!isBuyer && !isSeller && !isAdmin)
         {
             throw new ForbiddenException("You do not have permission to update this order.");
         }
 
-        order.OrderStatus = request.Status;
+        var previousStatus = order.OrderStatus;
+        var targetStatus = request.Status;
+
+        if (previousStatus != targetStatus)
+        {
+            ValidateOrderStatusTransition(previousStatus, targetStatus, isBuyer, isSeller, isAdmin);
+
+            var wasActive = previousStatus is not (OrderStatus.Cancelled or OrderStatus.Returned);
+            var isNowReversed = targetStatus is OrderStatus.Cancelled or OrderStatus.Returned;
+
+            // Restore reserved inventory when an active order is cancelled or returned.
+            if (wasActive && isNowReversed)
+            {
+                foreach (var item in order.Items)
+                {
+                    item.Product.StockQuantity += item.Quantity;
+                }
+            }
+
+            if (targetStatus == OrderStatus.Paid)
+            {
+                order.PaymentStatus = PaymentStatus.Succeeded;
+            }
+            else if (targetStatus == OrderStatus.Returned && order.PaymentStatus == PaymentStatus.Succeeded)
+            {
+                order.PaymentStatus = PaymentStatus.Refunded;
+            }
+        }
+
+        order.OrderStatus = targetStatus;
         foreach (var item in order.Items)
         {
-            item.OrderStatus = request.Status;
+            item.OrderStatus = targetStatus;
             if (!string.IsNullOrWhiteSpace(request.TrackingNumber))
             {
                 item.TrackingNumber = request.TrackingNumber.Trim();
             }
+        }
+
+        if (isAdmin)
+        {
+            await ServiceHelpers.WriteAuditLogAsync(
+                db,
+                currentUser,
+                action: "UpdateOrderStatus",
+                targetEntityType: nameof(Order),
+                targetEntityId: order.Id.ToString(),
+                details: $"Changed order #{order.Id} status from {previousStatus} to {targetStatus}.",
+                cancellationToken);
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -735,63 +847,91 @@ public sealed class CommerceService(
 
     // ─────────────────────── Helpers ───────────────────────
 
-    private int RequireAuthenticatedUserId()
+    private static void ValidateOrderStatusTransition(
+        OrderStatus current,
+        OrderStatus target,
+        bool isBuyer,
+        bool isSeller,
+        bool isAdmin)
     {
-        if (!currentUser.IsAuthenticated || currentUser.UserId is null)
+        if (isAdmin)
         {
-            throw new UnauthorizedException();
+            return;
         }
 
-        return currentUser.UserId.Value;
+        if (current is OrderStatus.Cancelled or OrderStatus.Returned or OrderStatus.Completed)
+        {
+            throw new BadRequestException(
+                $"Cannot transition order from terminal status '{current}' to '{target}'.",
+                "INVALID_ORDER_STATUS_TRANSITION");
+        }
+
+        switch (target)
+        {
+            case OrderStatus.Paid:
+                throw new ForbiddenException(
+                    "Only payment confirmation or an administrator can mark an order as Paid.",
+                    "ORDER_STATUS_FORBIDDEN");
+
+            case OrderStatus.ConfirmedBySeller:
+                if (!isSeller)
+                    throw new ForbiddenException("Only the seller can confirm an order.", "ORDER_STATUS_FORBIDDEN");
+                if (current is not (OrderStatus.Created or OrderStatus.Paid))
+                    throw new BadRequestException($"Cannot confirm order in status '{current}'.", "INVALID_ORDER_STATUS_TRANSITION");
+                break;
+
+            case OrderStatus.Shipped:
+                if (!isSeller)
+                    throw new ForbiddenException("Only the seller can mark an order as Shipped.", "ORDER_STATUS_FORBIDDEN");
+                if (current is not (OrderStatus.Paid or OrderStatus.ConfirmedBySeller))
+                    throw new BadRequestException($"Cannot ship order in status '{current}'.", "INVALID_ORDER_STATUS_TRANSITION");
+                break;
+
+            case OrderStatus.Delivered:
+                if (!isSeller)
+                    throw new ForbiddenException("Only the seller can mark an order as Delivered.", "ORDER_STATUS_FORBIDDEN");
+                if (current != OrderStatus.Shipped)
+                    throw new BadRequestException($"Cannot mark order in status '{current}' as Delivered.", "INVALID_ORDER_STATUS_TRANSITION");
+                break;
+
+            case OrderStatus.Completed:
+                if (!isBuyer)
+                    throw new ForbiddenException("Only the buyer can mark a delivered order as Completed.", "ORDER_STATUS_FORBIDDEN");
+                if (current != OrderStatus.Delivered)
+                    throw new BadRequestException($"Only a Delivered order can be marked Completed (current: '{current}').", "INVALID_ORDER_STATUS_TRANSITION");
+                break;
+
+            case OrderStatus.Cancelled:
+                if (isBuyer && current is not (OrderStatus.Created or OrderStatus.Paid))
+                    throw new BadRequestException($"Buyers can only cancel orders before shipment (current: '{current}').", "INVALID_ORDER_STATUS_TRANSITION");
+                if (isSeller && !isBuyer && current is not (OrderStatus.Created or OrderStatus.Paid or OrderStatus.ConfirmedBySeller))
+                    throw new BadRequestException($"Sellers can only cancel orders before shipment (current: '{current}').", "INVALID_ORDER_STATUS_TRANSITION");
+                break;
+
+            case OrderStatus.Returned:
+                if (!isBuyer)
+                    throw new ForbiddenException("Only the buyer or an administrator can initiate a return.", "ORDER_STATUS_FORBIDDEN");
+                if (current != OrderStatus.Delivered)
+                    throw new BadRequestException($"Only a Delivered order can be returned (current: '{current}').", "INVALID_ORDER_STATUS_TRANSITION");
+                break;
+
+            default:
+                throw new BadRequestException($"Unsupported order status transition to '{target}'.", "INVALID_ORDER_STATUS_TRANSITION");
+        }
     }
+
+    private int RequireAuthenticatedUserId() => ServiceHelpers.RequireAuthenticatedUserId(currentUser);
 
     private static string ResolveSellerDisplayName(
         bool isMarketplace,
         int sellerRoleId,
         string? companyName,
-        string fullName)
-    {
-        if (isMarketplace || sellerRoleId == 1)
-        {
-            return !string.IsNullOrWhiteSpace(companyName) ? companyName : "Future Market";
-        }
+        string fullName) =>
+        ServiceHelpers.ResolveSellerDisplayName(isMarketplace, sellerRoleId, companyName, fullName);
 
-        return !string.IsNullOrWhiteSpace(companyName) ? companyName : fullName;
-    }
+    private static SellerType ResolveSellerType(bool isMarketplace, int sellerRoleId, SellerType? sellerType) =>
+        ServiceHelpers.ResolveSellerType(isMarketplace, sellerRoleId, sellerType);
 
-    private static SellerType ResolveSellerType(bool isMarketplace, int sellerRoleId, SellerType? sellerType)
-    {
-        if (isMarketplace || sellerRoleId == 1)
-        {
-            return SellerType.Marketplace;
-        }
-
-        if (sellerType.HasValue)
-        {
-            return sellerType.Value;
-        }
-
-        return sellerRoleId == 2 ? SellerType.Company : SellerType.Individual;
-    }
-
-    private static string GenerateSlug(string title, int id)
-    {
-        if (string.IsNullOrWhiteSpace(title))
-        {
-            return $"product-{id}";
-        }
-
-        var normalized = new string(title
-            .Trim()
-            .ToLowerInvariant()
-            .Select(ch => char.IsLetterOrDigit(ch) ? ch : '-')
-            .ToArray());
-
-        while (normalized.Contains("--", StringComparison.Ordinal))
-        {
-            normalized = normalized.Replace("--", "-", StringComparison.Ordinal);
-        }
-
-        return $"{normalized.Trim('-')}-{id}";
-    }
+    private static string GenerateSlug(string title, int id) =>
+        ServiceHelpers.GenerateSlug(title, id);
 }

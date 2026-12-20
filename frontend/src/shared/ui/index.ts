@@ -6,3 +6,5 @@ export { Pagination } from './Pagination';
 export { Modal } from './Modal';
 export { TextField } from './TextField';
 export { Tabs, type TabItem } from './Tabs';
+export { EmptyState } from './EmptyState';
+export { ErrorState } from './ErrorState';

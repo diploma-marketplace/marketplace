@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Backend разом з базою, як буде на сервері: PostgreSQL налаштований як Azure, ролі з infra/db/roles.sql,
-# міграції — самодостатнім пакетом (EF bundle) під marketplace_owner, backend — під marketplace_app з Redis.
+# міграції — самодостатнім пакетом (EF bundle) з образу migrations під marketplace_owner, backend — під marketplace_app з Redis.
 # Перевіряє: міграції застосовуються, marketplace_app має права на всі нові таблиці,
 # backend стартує не від root і /api/health бачить базу.
 # Запуск з кореня репозиторію (потрібен Docker): bash infra/ci/test-backend.sh
@@ -10,9 +10,8 @@ source infra/ci/common.sh
 
 PG_IMAGE=$(image_from dev/docker-compose.yml postgres)      # як у dev/ і в Azure
 REDIS_IMAGE=$(image_from dev/docker-compose.yml redis)      # як у dev/
-SDK_IMAGE=$(sed -n 's/^FROM \(mcr\.microsoft\.com\/dotnet\/sdk:[^ ]*\).*/\1/p' backend/FutureShopBackend/Dockerfile)  # як у Dockerfile
-[[ -n $SDK_IMAGE ]] || { echo "ПОМИЛКА: у backend/FutureShopBackend/Dockerfile немає образу mcr.microsoft.com/dotnet/sdk" >&2; exit 1; }
 APP_IMAGE=marketplace-backend:ci
+MIG_IMAGE=marketplace-migrations:ci
 ID=$$
 NET=ci-backend-$ID
 DB=ci-backend-db-$ID
@@ -32,7 +31,7 @@ fail() { echo "  ✗ $1"; FAILED=1; }
 # psql у контейнері бази від суперкористувача — лише для підготовки і перевірок, backend так не ходить
 sql()  { docker exec -i "$DB" psql -U postgres -v ON_ERROR_STOP=1 -qAtX "$@"; }
 
-echo "Образи: $PG_IMAGE, $REDIS_IMAGE, $SDK_IMAGE"
+echo "Образи: $PG_IMAGE, $REDIS_IMAGE"
 
 echo "1. Образ backend"
 docker build -q -f backend/FutureShopBackend/Dockerfile -t "$APP_IMAGE" backend >/dev/null
@@ -57,28 +56,20 @@ sql -d postgres -c "ALTER ROLE marketplace_owner PASSWORD 'ci_owner'" \
     -c "ALTER ROLE marketplace_app PASSWORD 'ci_app'"
 ok "roles.sql під адміном без суперкористувача"
 
-echo "3. Міграції під marketplace_owner (EF bundle)"
-# Код копіюється всередину контейнера без bin/obj: у робочу папку нічого не пишеться
-if OUT=$(docker run --rm --network "$NET" -v "$PWD/backend:/src:ro" \
-        -e CONN="Host=db;Port=5432;Database=marketplace;Username=marketplace_owner;Password=ci_owner" \
-        "$SDK_IMAGE" bash -euo pipefail -c '
-            mkdir /work
-            tar -C /src --exclude=bin --exclude=obj -cf - . | tar -C /work -xf -
-            cd /work/FutureShopBackend
-            dotnet tool restore
-            dotnet restore FutureShopBackend.Api.csproj
-            dotnet ef migrations bundle \
-                --project ../FutureShopBackend.Infrastructure/FutureShopBackend.Infrastructure.csproj \
-                --startup-project FutureShopBackend.Api.csproj \
-                --self-contained -r linux-x64 -o /tmp/efbundle
-            /tmp/efbundle --connection "$CONN"
-        ' 2>&1); then
+echo "3. Міграції під marketplace_owner (образ migrations)"
+# Той самий образ, що GitHub збирає для сервера: docker build --target migrations
+if OUT=$(docker build -q --target migrations -f backend/FutureShopBackend/Dockerfile -t "$MIG_IMAGE" backend 2>&1 \
+        && docker run --rm --network "$NET" "$MIG_IMAGE" \
+            --connection "Host=db;Port=5432;Database=marketplace;Username=marketplace_owner;Password=ci_owner" 2>&1); then
     ok "міграції застосовано"
 else
     echo "$OUT" | tail -40
     fail "міграції не застосувались"
     echo "РЕЗУЛЬТАТ: є помилки"; exit 1
 fi
+MIG_UID=$(docker image inspect -f '{{.Config.User}}' "$MIG_IMAGE")
+[[ -n $MIG_UID && $MIG_UID != 0 && $MIG_UID != root ]] && ok "міграції працюють не від root (користувач $MIG_UID)" \
+    || fail "образ міграцій запускається від root"
 
 echo "4. Права на нові таблиці"
 TABLES=$(sql -d marketplace -c "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")
@@ -104,6 +95,7 @@ docker run -d --name "$APP" --network "$NET" -p "127.0.0.1:$PORT:8080" \
     -e ASPNETCORE_HTTP_PORTS=8080 \
     -e ConnectionStrings__Default="Host=db;Port=5432;Database=marketplace;Username=marketplace_app;Password=ci_app" \
     -e ConnectionStrings__Redis=redis:6379 \
+    -e Logging__Console__FormatterName=json \
     "$APP_IMAGE" >/dev/null
 CODE=000
 for _ in $(seq 1 60); do
@@ -114,6 +106,9 @@ done
 BODY=$(curl -s --noproxy '*' "http://127.0.0.1:$PORT/api/health" || true)
 [[ $CODE == 200 && $BODY == *'"database":"up"'* ]] && ok "/api/health: 200, база доступна" \
     || fail "/api/health: код $CODE, відповідь: $BODY"
+# Логи в JSON, як на сервері: перевод рядка в запиті не підробить окремий запис у лозі
+LOGLINE=$(docker logs "$APP" 2>&1 | grep -m1 . || true)
+[[ $LOGLINE == '{'* ]] && ok "логи backend у JSON" || fail "логи backend не в JSON: ${LOGLINE:0:80}"
 UID_IN=$(docker exec "$APP" id -u 2>/dev/null || echo "?")
 [[ $UID_IN != 0 && $UID_IN != "?" ]] && ok "backend працює не від root (uid $UID_IN)" || fail "backend від root або не запущений (uid $UID_IN)"
 

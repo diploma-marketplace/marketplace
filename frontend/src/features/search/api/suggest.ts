@@ -10,5 +10,9 @@ export async function fetchSuggestions(q: string, signal?: AbortSignal): Promise
       .filter((t) => t.toLowerCase().includes(text))
       .slice(0, 6);
   }
-  return http<string[]>(`/search/suggest?q=${encodeURIComponent(q)}`, { signal });
+  const r = await http<{ suggestedQueries: string[] }>(
+    `/products/suggestions?q=${encodeURIComponent(q)}&limit=6`,
+    { signal },
+  );
+  return r.suggestedQueries;
 }

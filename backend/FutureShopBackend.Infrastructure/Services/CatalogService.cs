@@ -16,10 +16,13 @@ namespace FutureShopBackend.Infrastructure.Services;
 /// </summary>
 public sealed class CatalogService(
     AppDbContext db,
-    ICurrentUserService currentUser) : IProductService, ICategoryService
+    ICurrentUserService currentUser,
+    IPhotoUploadService photoUploadService,
+    IPriceDropNotificationService? priceDropNotificationService = null) : IProductService, ICategoryService
 {
-    private const int DefaultUserListingLimit = 20;
-    private const int VerifiedFopListingLimit = 200;
+    public const int DefaultUserListingLimit = 20;
+    public const int VerifiedFopListingLimit = 200;
+    public const int CompanyListingLimit = 10000;
 
     /// <summary>
     /// Searches, filters, and sorts products across the catalog using a single projected SQL query without N+1 roundtrips.
@@ -58,6 +61,12 @@ public sealed class CatalogService(
         {
             var categoryIds = await GetCategoryAndDescendantIdsAsync(query.CategoryId.Value, cancellationToken);
             productsQuery = productsQuery.Where(p => categoryIds.Contains(p.CategoryId));
+        }
+
+        // 2b. Brand filter
+        if (query.BrandId.HasValue)
+        {
+            productsQuery = productsQuery.Where(p => p.BrandId == query.BrandId.Value);
         }
 
         // 3. Specific seller filter
@@ -191,6 +200,7 @@ public sealed class CatalogService(
             {
                 p.Id,
                 p.Title,
+                p.Sku,
                 PrimaryImageUrl = p.Images
                     .OrderBy(i => i.SortOrder)
                     .Select(i => i.FilePath)
@@ -209,7 +219,9 @@ public sealed class CatalogService(
                 SellerRoleId = p.Seller.RoleId,
                 SellerAccountType = p.Seller.SellerType,
                 SellerVerificationStatus = p.Seller.VerificationStatus,
-                SellerRating = p.Seller.Rating
+                SellerRating = p.Seller.Rating,
+                SellerReviewsCount = db.Reviews.Count(r =>
+                    r.SellerId == p.Seller.Id || (r.Product != null && r.Product.SellerId == p.Seller.Id))
             })
             .ToListAsync(cancellationToken);
 
@@ -217,6 +229,7 @@ public sealed class CatalogService(
         {
             Id = p.Id,
             Title = p.Title,
+            Sku = p.Sku,
             Slug = GenerateSlug(p.Title, p.Id),
             PrimaryImageUrl = p.PrimaryImageUrl,
             PriceUah = p.Price,
@@ -235,7 +248,7 @@ public sealed class CatalogService(
                 SellerType = ResolveSellerType(p.IsMarketplace, p.SellerRoleId, p.SellerAccountType),
                 IsVerifiedSeller = p.IsMarketplace || p.SellerRoleId == 1 || p.SellerVerificationStatus == VerificationStatus.Approved,
                 Rating = (double)p.SellerRating,
-                ReviewsCount = p.ReviewsCount
+                ReviewsCount = p.SellerReviewsCount
             }
         }).ToList();
 
@@ -316,6 +329,7 @@ public sealed class CatalogService(
             {
                 p.Id,
                 p.Title,
+                p.Sku,
                 PrimaryImageUrl = p.Images
                     .OrderBy(i => i.SortOrder)
                     .Select(i => i.FilePath)
@@ -334,7 +348,9 @@ public sealed class CatalogService(
                 SellerRoleId = p.Seller.RoleId,
                 SellerAccountType = p.Seller.SellerType,
                 SellerVerificationStatus = p.Seller.VerificationStatus,
-                SellerRating = p.Seller.Rating
+                SellerRating = p.Seller.Rating,
+                SellerReviewsCount = db.Reviews.Count(r =>
+                    r.SellerId == p.Seller.Id || (r.Product != null && r.Product.SellerId == p.Seller.Id))
             })
             .ToListAsync(cancellationToken);
 
@@ -342,6 +358,7 @@ public sealed class CatalogService(
         {
             Id = p.Id,
             Title = p.Title,
+            Sku = p.Sku,
             Slug = GenerateSlug(p.Title, p.Id),
             PrimaryImageUrl = p.PrimaryImageUrl,
             PriceUah = p.Price,
@@ -360,7 +377,7 @@ public sealed class CatalogService(
                 SellerType = ResolveSellerType(p.IsMarketplace, p.SellerRoleId, p.SellerAccountType),
                 IsVerifiedSeller = p.IsMarketplace || p.SellerRoleId == 1 || p.SellerVerificationStatus == VerificationStatus.Approved,
                 Rating = (double)p.SellerRating,
-                ReviewsCount = p.ReviewsCount
+                ReviewsCount = p.SellerReviewsCount
             }
         }).ToList();
 
@@ -418,6 +435,7 @@ public sealed class CatalogService(
             .Include(p => p.Category)
             .Include(p => p.Seller)
             .Include(p => p.Images)
+            .Include(p => p.PriceHistories)
             .Include(p => p.AttributeValues)
                 .ThenInclude(av => av.Attribute)
             .AsSplitQuery()
@@ -463,11 +481,14 @@ public sealed class CatalogService(
             });
         }
 
+        var sellerIds = products.Select(p => p.SellerId).Distinct().ToList();
+        var sellerReviewCounts = await GetSellerReviewCountsAsync(sellerIds, cancellationToken);
+
         return new ProductComparisonResponse
         {
             CategoryId = primaryCategory.Id,
             CategoryName = primaryCategory.Name,
-            Products = products.Select(MapToProductCard).ToList(),
+            Products = products.Select(p => MapToProductCard(p, sellerReviewCounts.GetValueOrDefault(p.SellerId))).ToList(),
             SpecificationRows = rows
         };
     }
@@ -481,17 +502,28 @@ public sealed class CatalogService(
     {
         var product = await db.Products
             .AsNoTracking()
-            .Where(p => p.Id == productId && !p.IsDeleted)
             .Include(p => p.Category)
+            .Include(p => p.Brand)
             .Include(p => p.Seller)
             .Include(p => p.Images)
+            .Include(p => p.PriceHistories)
             .Include(p => p.AttributeValues)
                 .ThenInclude(av => av.Attribute)
             .AsSplitQuery()
-            .FirstOrDefaultAsync(cancellationToken)
+            .FirstOrDefaultAsync(p => p.Id == productId, cancellationToken)
             ?? throw new NotFoundException($"Product with ID {productId} was not found.");
 
-        return MapToProductDetails(product);
+        var isOwnerOrAdmin = currentUser.IsAuthenticated && (currentUser.IsAdmin || product.SellerId == currentUser.UserId);
+        if (product.IsDeleted && !isOwnerOrAdmin)
+        {
+            throw new NotFoundException($"Product with ID {productId} was not found.");
+        }
+
+        var sellerReviewsCount = await db.Reviews
+            .AsNoTracking()
+            .CountAsync(r => r.SellerId == product.SellerId || (r.Product != null && r.Product.SellerId == product.SellerId), cancellationToken);
+
+        return MapToProductDetails(product, sellerReviewsCount);
     }
 
     /// <summary>
@@ -510,6 +542,7 @@ public sealed class CatalogService(
         {
             Id = details.Id,
             Title = details.Title,
+            Sku = details.Sku,
             PriceUah = details.PriceUah,
             PreviousPriceUah = details.PreviousPriceUah,
             Condition = details.Condition,
@@ -545,14 +578,25 @@ public sealed class CatalogService(
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException($"Product with ID {productId} was not found.");
 
-        var historicalPrices = await db.OrderItems
+        var cutoffDate = DateTime.UtcNow.AddDays(-periodDays);
+
+        var orderPrices = await db.OrderItems
             .AsNoTracking()
-            .Where(oi => oi.ProductId == productId && oi.Order.CreatedAt >= DateTime.UtcNow.AddDays(-periodDays))
+            .Where(oi => oi.ProductId == productId && oi.Order.CreatedAt >= cutoffDate)
             .OrderBy(oi => oi.Order.CreatedAt)
             .Select(oi => new { Date = DateOnly.FromDateTime(oi.Order.CreatedAt), Price = oi.PriceAtPurchase })
             .ToListAsync(cancellationToken);
 
-        var points = historicalPrices
+        var updatePrices = await db.ProductPriceHistories
+            .AsNoTracking()
+            .Where(h => h.ProductId == productId && h.ChangedAt >= cutoffDate)
+            .OrderBy(h => h.ChangedAt)
+            .Select(h => new { Date = DateOnly.FromDateTime(h.ChangedAt), Price = h.NewPrice })
+            .ToListAsync(cancellationToken);
+
+        var points = orderPrices
+            .Concat(updatePrices)
+            .OrderBy(h => h.Date)
             .GroupBy(h => h.Date)
             .Select(g => new PriceHistoryPointDto
             {
@@ -580,7 +624,59 @@ public sealed class CatalogService(
     }
 
     /// <summary>
+    /// Uploads and validates product photos (size, format, and magic bytes).
+    /// If productId is provided, verifies ownership and attaches uploaded photos to the product.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> UploadProductImagesAsync(
+        int? productId,
+        Microsoft.AspNetCore.Http.IFormFileCollection files,
+        CancellationToken cancellationToken = default)
+    {
+        if (!currentUser.IsAuthenticated || currentUser.UserId is null)
+        {
+            throw new UnauthorizedException();
+        }
+
+        Product? product = null;
+        if (productId.HasValue)
+        {
+            product = await db.Products
+                .Include(p => p.Images)
+                .FirstOrDefaultAsync(p => p.Id == productId.Value && !p.IsDeleted, cancellationToken)
+                ?? throw new NotFoundException($"Product with ID {productId.Value} was not found.");
+
+            currentUser.EnsureOwner(product.SellerId);
+
+            if (product.Images.Count + files.Count > 10)
+            {
+                throw new BadRequestException("A product cannot have more than 10 photos in total.", "MAX_IMAGE_COUNT_EXCEEDED");
+            }
+        }
+
+        var uploadedUrls = await photoUploadService.UploadPhotosAsync(files, cancellationToken);
+
+        if (product is not null)
+        {
+            var nextSortOrder = product.Images.Count > 0 ? product.Images.Max(i => i.SortOrder) + 1 : 0;
+            foreach (var url in uploadedUrls)
+            {
+                product.Images.Add(new ProductImage
+                {
+                    ProductId = product.Id,
+                    FilePath = url,
+                    SortOrder = nextSortOrder++
+                });
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        return uploadedUrls;
+    }
+
+    /// <summary>
     /// Creates a new product listing for the authenticated seller (automatically marking Admin listings as first-party Marketplace offers).
+    /// Enforces listing limits: User (20), verified FOP (200), Company (expanded 10,000 / unlimited), Admin (unlimited).
     /// </summary>
     public async Task<ProductDetailsResponse> CreateProductAsync(
         UpsertProductRequest request,
@@ -601,18 +697,69 @@ public sealed class CatalogService(
             throw new BadRequestException($"Category with ID {request.CategoryId} does not exist.", "CATEGORY_NOT_FOUND");
         }
 
-        // Enforce active listing limits for individual and FOP sellers
+        if (request.BrandId.HasValue)
+        {
+            var brandExists = await db.Brands.AnyAsync(b => b.Id == request.BrandId.Value, cancellationToken);
+            if (!brandExists)
+            {
+                throw new BadRequestException($"Brand with ID {request.BrandId.Value} does not exist.", "BRAND_NOT_FOUND");
+            }
+        }
+
+        // Validate product photos
+        if (request.ImageUrls is null || request.ImageUrls.Count == 0)
+        {
+            throw new BadRequestException("At least one product photo is required to publish a listing.", "IMAGE_REQUIRED");
+        }
+
+        if (request.ImageUrls.Count > 10)
+        {
+            throw new BadRequestException("A product cannot have more than 10 photos.", "MAX_IMAGE_COUNT_EXCEEDED");
+        }
+
+        foreach (var url in request.ImageUrls)
+        {
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                throw new BadRequestException("Image URL or path cannot be empty.", "INVALID_IMAGE_URL");
+            }
+        }
+
+        // Enforce active listing limits (reading live platform settings when configured):
+        // User (role 3): default limit (20) / verified FOP limit (200)
+        // Company (role 2): requires administrator verification + expanded limit (10,000)
+        // Admin (role 1): unlimited
         if (seller.RoleId == 3)
         {
-            var maxListings = seller.SellerType == SellerType.FOP && seller.VerificationStatus == VerificationStatus.Approved
-                ? VerifiedFopListingLimit
-                : DefaultUserListingLimit;
+            var (defaultUserLimit, verifiedFopLimit) = await GetListingLimitsAsync(cancellationToken);
+            var isVerifiedFop = seller.SellerType == SellerType.FOP && seller.VerificationStatus == VerificationStatus.Approved;
+            var maxListings = isVerifiedFop ? verifiedFopLimit : defaultUserLimit;
 
             var activeCount = await db.Products.CountAsync(p => p.SellerId == sellerId && !p.IsDeleted, cancellationToken);
             if (activeCount >= maxListings)
             {
+                var roleDescription = isVerifiedFop ? "verified FOP seller" : "individual user";
                 throw new BadRequestException(
-                    $"Active listing limit ({maxListings}) reached for your account tier.",
+                    $"Active listing limit ({maxListings}) reached for {roleDescription} accounts. " +
+                    "To publish more products, please upgrade your account to Company or archive/delist existing active listings.",
+                    "LISTING_LIMIT_EXCEEDED");
+            }
+        }
+        else if (seller.RoleId == 2)
+        {
+            if (seller.VerificationStatus != VerificationStatus.Approved)
+            {
+                throw new ForbiddenException(
+                    "Company accounts must be verified by an administrator before publishing products.",
+                    "COMPANY_VERIFICATION_REQUIRED");
+            }
+
+            var maxListings = CompanyListingLimit;
+            var activeCount = await db.Products.CountAsync(p => p.SellerId == sellerId && !p.IsDeleted, cancellationToken);
+            if (activeCount >= maxListings)
+            {
+                throw new BadRequestException(
+                    $"Active listing limit ({maxListings}) reached for company accounts. Please contact marketplace support for enterprise catalog quotas.",
                     "LISTING_LIMIT_EXCEEDED");
             }
         }
@@ -621,7 +768,9 @@ public sealed class CatalogService(
         {
             SellerId = sellerId,
             CategoryId = request.CategoryId,
+            BrandId = request.BrandId,
             Title = request.Title.Trim(),
+            Sku = string.IsNullOrWhiteSpace(request.Sku) ? null : request.Sku.Trim(),
             Description = request.Description.Trim(),
             Price = request.PriceUah,
             StockQuantity = request.StockQuantity,
@@ -643,6 +792,8 @@ public sealed class CatalogService(
 
         if (request.Specifications is { Count: > 0 })
         {
+            await ValidateSpecificationAttributesAsync(request.CategoryId, request.Specifications, cancellationToken);
+
             foreach (var spec in request.Specifications.GroupBy(s => s.AttributeId).Select(g => g.First()))
             {
                 product.AttributeValues.Add(new ProductAttributeValue
@@ -655,6 +806,16 @@ public sealed class CatalogService(
 
         db.Products.Add(product);
         await db.SaveChangesAsync(cancellationToken);
+
+        if (currentUser.IsAdmin)
+        {
+            await WriteAuditLogAsync(
+                action: "CreateProduct",
+                targetEntityType: nameof(Product),
+                targetEntityId: product.Id.ToString(),
+                details: $"Created marketplace product '{product.Title}'.",
+                cancellationToken);
+        }
 
         return await GetProductByIdAsync(product.Id, cancellationToken);
     }
@@ -669,6 +830,7 @@ public sealed class CatalogService(
     {
         var product = await db.Products
             .Include(p => p.Images)
+            .Include(p => p.PriceHistories)
             .Include(p => p.AttributeValues)
             .FirstOrDefaultAsync(p => p.Id == productId && !p.IsDeleted, cancellationToken)
             ?? throw new NotFoundException($"Product with ID {productId} was not found.");
@@ -681,10 +843,46 @@ public sealed class CatalogService(
             throw new BadRequestException($"Category with ID {request.CategoryId} does not exist.", "CATEGORY_NOT_FOUND");
         }
 
+        if (request.BrandId.HasValue)
+        {
+            var brandExists = await db.Brands.AnyAsync(b => b.Id == request.BrandId.Value, cancellationToken);
+            if (!brandExists)
+            {
+                throw new BadRequestException($"Brand with ID {request.BrandId.Value} does not exist.", "BRAND_NOT_FOUND");
+            }
+        }
+
+        if (request.ImageUrls is null || request.ImageUrls.Count == 0)
+        {
+            throw new BadRequestException("At least one product photo is required.", "IMAGE_REQUIRED");
+        }
+
+        if (request.ImageUrls.Count > 10)
+        {
+            throw new BadRequestException("A product cannot have more than 10 photos.", "MAX_IMAGE_COUNT_EXCEEDED");
+        }
+
+        var oldPrice = product.Price;
+        var newPrice = request.PriceUah;
+        ProductPriceHistory? priceHistoryEntry = null;
+        if (oldPrice != newPrice)
+        {
+            priceHistoryEntry = new ProductPriceHistory
+            {
+                ProductId = product.Id,
+                OldPrice = oldPrice,
+                NewPrice = newPrice,
+                ChangedAt = DateTime.UtcNow
+            };
+            db.ProductPriceHistories.Add(priceHistoryEntry);
+        }
+
         product.Title = request.Title.Trim();
+        product.Sku = string.IsNullOrWhiteSpace(request.Sku) ? null : request.Sku.Trim();
         product.Description = request.Description.Trim();
         product.CategoryId = request.CategoryId;
-        product.Price = request.PriceUah;
+        product.BrandId = request.BrandId;
+        product.Price = newPrice;
         product.Condition = request.Condition;
         product.StockQuantity = request.StockQuantity;
 
@@ -705,6 +903,8 @@ public sealed class CatalogService(
         product.AttributeValues.Clear();
         if (request.Specifications is { Count: > 0 })
         {
+            await ValidateSpecificationAttributesAsync(request.CategoryId, request.Specifications, cancellationToken);
+
             foreach (var spec in request.Specifications.GroupBy(s => s.AttributeId).Select(g => g.First()))
             {
                 product.AttributeValues.Add(new ProductAttributeValue
@@ -716,12 +916,38 @@ public sealed class CatalogService(
             }
         }
 
+        if (currentUser.IsAdmin)
+        {
+            await WriteAuditLogAsync(
+                action: "UpdateProduct",
+                targetEntityType: nameof(Product),
+                targetEntityId: product.Id.ToString(),
+                details: $"Updated product '{product.Title}'.",
+                cancellationToken,
+                saveImmediately: false);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
+
+        // Trigger deduplicated price-drop notifications and emails when the price decreases.
+        if (priceHistoryEntry is not null && newPrice < oldPrice && priceDropNotificationService is not null)
+        {
+            await priceDropNotificationService.NotifyPriceDropAsync(
+                product.Id,
+                product.Title,
+                product.SellerId,
+                oldPrice,
+                newPrice,
+                priceHistoryEntry.Id,
+                cancellationToken);
+        }
+
         return await GetProductByIdAsync(product.Id, cancellationToken);
     }
 
     /// <summary>
     /// Updates the visibility/publication status of a product listing.
+    /// Delists/archives when Archived or Hidden; checks active quota when reactivating.
     /// </summary>
     public async Task<ProductDetailsResponse> UpdateProductStatusAsync(
         int productId,
@@ -729,22 +955,78 @@ public sealed class CatalogService(
         CancellationToken cancellationToken = default)
     {
         var product = await db.Products
-            .FirstOrDefaultAsync(p => p.Id == productId && !p.IsDeleted, cancellationToken)
+            .FirstOrDefaultAsync(p => p.Id == productId, cancellationToken)
             ?? throw new NotFoundException($"Product with ID {productId} was not found.");
 
         currentUser.EnsureOwner(product.SellerId);
 
-        if (request.Status == ProductStatus.Archived)
+        product.Status = request.Status;
+
+        if (request.Status == ProductStatus.Archived || request.Status == ProductStatus.Hidden)
         {
-            product.IsDeleted = true;
-            await db.SaveChangesAsync(cancellationToken);
+            product.IsDeleted = true; // Delist from catalog
+        }
+        else if (request.Status == ProductStatus.Active)
+        {
+            if (product.IsDeleted)
+            {
+                var seller = await db.Users.FirstOrDefaultAsync(u => u.Id == product.SellerId, cancellationToken)
+                    ?? throw new UnauthorizedException();
+
+                if (seller.RoleId == 3)
+                {
+                    var (defaultUserLimit, verifiedFopLimit) = await GetListingLimitsAsync(cancellationToken);
+                    var isVerifiedFop = seller.SellerType == SellerType.FOP && seller.VerificationStatus == VerificationStatus.Approved;
+                    var maxListings = isVerifiedFop ? verifiedFopLimit : defaultUserLimit;
+                    var activeCount = await db.Products.CountAsync(p => p.SellerId == product.SellerId && !p.IsDeleted, cancellationToken);
+                    if (activeCount >= maxListings)
+                    {
+                        throw new BadRequestException(
+                            $"Cannot activate listing. Active listing limit ({maxListings}) reached for your account tier. " +
+                            "Archive or delist other listings before activating this product.",
+                            "LISTING_LIMIT_EXCEEDED");
+                    }
+                }
+                else if (seller.RoleId == 2)
+                {
+                    if (seller.VerificationStatus != VerificationStatus.Approved)
+                    {
+                        throw new ForbiddenException(
+                            "Company accounts must be verified by an administrator before activating products.",
+                            "COMPANY_VERIFICATION_REQUIRED");
+                    }
+
+                    var maxListings = CompanyListingLimit;
+                    var activeCount = await db.Products.CountAsync(p => p.SellerId == product.SellerId && !p.IsDeleted, cancellationToken);
+                    if (activeCount >= maxListings)
+                    {
+                        throw new BadRequestException(
+                            $"Cannot activate listing. Active listing limit ({maxListings}) reached for company accounts.",
+                            "LISTING_LIMIT_EXCEEDED");
+                    }
+                }
+
+                product.IsDeleted = false;
+            }
         }
 
+        if (currentUser.IsAdmin)
+        {
+            await WriteAuditLogAsync(
+                action: "UpdateProductStatus",
+                targetEntityType: nameof(Product),
+                targetEntityId: product.Id.ToString(),
+                details: $"Changed product '{product.Title}' status to {request.Status}.",
+                cancellationToken,
+                saveImmediately: false);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
         return await GetProductByIdAsync(productId, cancellationToken);
     }
 
     /// <summary>
-    /// Soft-deletes a product listing owned by the authenticated seller or by Admin.
+    /// Delists / soft-deletes a product listing owned by the authenticated seller or by Admin.
     /// </summary>
     public async Task DeleteProductAsync(int productId, CancellationToken cancellationToken = default)
     {
@@ -755,6 +1037,19 @@ public sealed class CatalogService(
         currentUser.EnsureOwner(product.SellerId);
 
         product.IsDeleted = true;
+        product.Status = ProductStatus.Archived;
+
+        if (currentUser.IsAdmin)
+        {
+            await WriteAuditLogAsync(
+                action: "DeleteProduct",
+                targetEntityType: nameof(Product),
+                targetEntityId: product.Id.ToString(),
+                details: $"Deleted product '{product.Title}'.",
+                cancellationToken,
+                saveImmediately: false);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -878,6 +1173,17 @@ public sealed class CatalogService(
         UpsertCategoryRequest request,
         CancellationToken cancellationToken = default)
     {
+        ServiceHelpers.EnsureAdmin(currentUser);
+
+        if (request.ParentId.HasValue)
+        {
+            var parentExists = await db.Categories.AnyAsync(c => c.Id == request.ParentId.Value, cancellationToken);
+            if (!parentExists)
+            {
+                throw new BadRequestException($"Parent category with ID {request.ParentId.Value} does not exist.", "PARENT_CATEGORY_NOT_FOUND");
+            }
+        }
+
         var slug = request.Slug.Trim().ToLowerInvariant();
         if (await db.Categories.AnyAsync(c => c.Slug == slug, cancellationToken))
         {
@@ -905,6 +1211,32 @@ public sealed class CatalogService(
         db.Categories.Add(category);
         await db.SaveChangesAsync(cancellationToken);
 
+        await WriteAuditLogAsync(
+            action: "CreateCategory",
+            targetEntityType: nameof(Category),
+            targetEntityId: category.Id.ToString(),
+            details: $"Created category '{category.Name}' (slug: '{category.Slug}').",
+            cancellationToken);
+
+        return new CategoryTreeDto
+        {
+            Id = category.Id,
+            ParentId = category.ParentId,
+            Name = category.Name,
+            Slug = category.Slug
+        };
+    }
+
+    /// <summary>
+    /// Retrieves a single category by its identifier.
+    /// </summary>
+    public async Task<CategoryTreeDto> GetCategoryByIdAsync(int categoryId, CancellationToken cancellationToken = default)
+    {
+        var category = await db.Categories
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.Id == categoryId, cancellationToken)
+            ?? throw new NotFoundException($"Category with ID {categoryId} was not found.");
+
         return new CategoryTreeDto
         {
             Id = category.Id,
@@ -922,10 +1254,32 @@ public sealed class CatalogService(
         UpsertCategoryRequest request,
         CancellationToken cancellationToken = default)
     {
+        ServiceHelpers.EnsureAdmin(currentUser);
+
         var category = await db.Categories
             .Include(c => c.Attributes)
             .FirstOrDefaultAsync(c => c.Id == categoryId, cancellationToken)
             ?? throw new NotFoundException($"Category with ID {categoryId} was not found.");
+
+        if (request.ParentId.HasValue)
+        {
+            if (request.ParentId.Value == categoryId)
+            {
+                throw new BadRequestException("A category cannot be its own parent.", "INVALID_PARENT_CATEGORY");
+            }
+
+            var parentExists = await db.Categories.AnyAsync(c => c.Id == request.ParentId.Value, cancellationToken);
+            if (!parentExists)
+            {
+                throw new BadRequestException($"Parent category with ID {request.ParentId.Value} does not exist.", "PARENT_CATEGORY_NOT_FOUND");
+            }
+
+            var descendants = await GetCategoryAndDescendantIdsAsync(categoryId, cancellationToken);
+            if (descendants.Contains(request.ParentId.Value))
+            {
+                throw new BadRequestException("Cannot assign a descendant category as parent because it creates a cycle.", "INVALID_PARENT_CATEGORY");
+            }
+        }
 
         var slug = request.Slug.Trim().ToLowerInvariant();
         if (await db.Categories.AnyAsync(c => c.Slug == slug && c.Id != categoryId, cancellationToken))
@@ -933,9 +1287,34 @@ public sealed class CatalogService(
             throw new ConflictException($"Category with slug '{slug}' already exists.", "CATEGORY_SLUG_TAKEN");
         }
 
+        var previousName = category.Name;
         category.ParentId = request.ParentId;
         category.Name = request.Name.Trim();
         category.Slug = slug;
+
+        if (request.Attributes is { Count: > 0 })
+        {
+            foreach (var attr in request.Attributes)
+            {
+                var trimmed = attr.Name.Trim();
+                if (!category.Attributes.Any(a => string.Equals(a.Name, trimmed, StringComparison.OrdinalIgnoreCase)))
+                {
+                    category.Attributes.Add(new ProductAttribute
+                    {
+                        Name = trimmed,
+                        CategoryId = category.Id
+                    });
+                }
+            }
+        }
+
+        await WriteAuditLogAsync(
+            action: "UpdateCategory",
+            targetEntityType: nameof(Category),
+            targetEntityId: category.Id.ToString(),
+            details: $"Updated category from '{previousName}' to '{category.Name}' (slug: '{category.Slug}').",
+            cancellationToken,
+            saveImmediately: false);
 
         await db.SaveChangesAsync(cancellationToken);
 
@@ -953,21 +1332,236 @@ public sealed class CatalogService(
     /// </summary>
     public async Task DeleteCategoryAsync(int categoryId, CancellationToken cancellationToken = default)
     {
+        ServiceHelpers.EnsureAdmin(currentUser);
+
         var category = await db.Categories
             .FirstOrDefaultAsync(c => c.Id == categoryId, cancellationToken)
             ?? throw new NotFoundException($"Category with ID {categoryId} was not found.");
 
+        // Check all linked products (including archived/soft-deleted ones) because the FK uses DeleteBehavior.Restrict.
         if (await db.Categories.AnyAsync(c => c.ParentId == categoryId, cancellationToken) ||
-            await db.Products.AnyAsync(p => p.CategoryId == categoryId && !p.IsDeleted, cancellationToken))
+            await db.Products.AnyAsync(p => p.CategoryId == categoryId, cancellationToken))
         {
-            throw new BadRequestException("Cannot delete a category that contains subcategories or active products.", "CATEGORY_NOT_EMPTY");
+            throw new BadRequestException("Cannot delete a category that contains subcategories or linked products.", "CATEGORY_NOT_EMPTY");
         }
 
+        var deletedName = category.Name;
         db.Categories.Remove(category);
+
+        await WriteAuditLogAsync(
+            action: "DeleteCategory",
+            targetEntityType: nameof(Category),
+            targetEntityId: categoryId.ToString(),
+            details: $"Deleted category '{deletedName}'.",
+            cancellationToken,
+            saveImmediately: false);
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Adds a new dynamic specification attribute to a category (Admin only).
+    /// </summary>
+    public async Task<CategoryAttributeDefinitionDto> AddCategoryAttributeAsync(
+        int categoryId,
+        UpsertCategoryAttributeRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ServiceHelpers.EnsureAdmin(currentUser);
+
+        var categoryExists = await db.Categories.AnyAsync(c => c.Id == categoryId, cancellationToken);
+        if (!categoryExists)
+        {
+            throw new NotFoundException($"Category with ID {categoryId} was not found.");
+        }
+
+        var trimmedName = request.Name.Trim();
+        var alreadyExists = await db.Attributes.AnyAsync(
+            a => a.CategoryId == categoryId && a.Name.ToLower() == trimmedName.ToLower(),
+            cancellationToken);
+
+        if (alreadyExists)
+        {
+            throw new ConflictException(
+                $"Attribute '{trimmedName}' already exists in category ID {categoryId}.",
+                "ATTRIBUTE_ALREADY_EXISTS");
+        }
+
+        var attribute = new ProductAttribute
+        {
+            CategoryId = categoryId,
+            Name = trimmedName
+        };
+
+        db.Attributes.Add(attribute);
+        await db.SaveChangesAsync(cancellationToken);
+
+        await WriteAuditLogAsync(
+            action: "AddCategoryAttribute",
+            targetEntityType: nameof(ProductAttribute),
+            targetEntityId: attribute.Id.ToString(),
+            details: $"Added attribute '{attribute.Name}' to category ID {categoryId}.",
+            cancellationToken);
+
+        return new CategoryAttributeDefinitionDto
+        {
+            Id = attribute.Id,
+            CategoryId = attribute.CategoryId,
+            Name = attribute.Name,
+            Unit = request.Unit,
+            DataType = request.DataType,
+            IsFilterable = request.IsFilterable,
+            IsComparable = request.IsComparable,
+            IsRequired = request.IsRequired,
+            AllowedValues = request.AllowedValues
+        };
+    }
+
+    /// <summary>
+    /// Updates an existing specification attribute in a category (Admin only).
+    /// </summary>
+    public async Task<CategoryAttributeDefinitionDto> UpdateCategoryAttributeAsync(
+        int categoryId,
+        int attributeId,
+        UpsertCategoryAttributeRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ServiceHelpers.EnsureAdmin(currentUser);
+
+        var attribute = await db.Attributes
+            .FirstOrDefaultAsync(a => a.Id == attributeId && a.CategoryId == categoryId, cancellationToken)
+            ?? throw new NotFoundException($"Attribute with ID {attributeId} was not found in category {categoryId}.");
+
+        var trimmedName = request.Name.Trim();
+        var duplicateExists = await db.Attributes.AnyAsync(
+            a => a.CategoryId == categoryId && a.Id != attributeId && a.Name.ToLower() == trimmedName.ToLower(),
+            cancellationToken);
+
+        if (duplicateExists)
+        {
+            throw new ConflictException(
+                $"Another attribute with name '{trimmedName}' already exists in category ID {categoryId}.",
+                "ATTRIBUTE_ALREADY_EXISTS");
+        }
+
+        var previousName = attribute.Name;
+        attribute.Name = trimmedName;
+
+        await WriteAuditLogAsync(
+            action: "UpdateCategoryAttribute",
+            targetEntityType: nameof(ProductAttribute),
+            targetEntityId: attribute.Id.ToString(),
+            details: $"Updated attribute in category ID {categoryId} from '{previousName}' to '{attribute.Name}'.",
+            cancellationToken,
+            saveImmediately: false);
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        return new CategoryAttributeDefinitionDto
+        {
+            Id = attribute.Id,
+            CategoryId = attribute.CategoryId,
+            Name = attribute.Name,
+            Unit = request.Unit,
+            DataType = request.DataType,
+            IsFilterable = request.IsFilterable,
+            IsComparable = request.IsComparable,
+            IsRequired = request.IsRequired,
+            AllowedValues = request.AllowedValues
+        };
+    }
+
+    /// <summary>
+    /// Deletes a specification attribute from a category (Admin only).
+    /// </summary>
+    public async Task DeleteCategoryAttributeAsync(
+        int categoryId,
+        int attributeId,
+        CancellationToken cancellationToken = default)
+    {
+        ServiceHelpers.EnsureAdmin(currentUser);
+
+        var attribute = await db.Attributes
+            .FirstOrDefaultAsync(a => a.Id == attributeId && a.CategoryId == categoryId, cancellationToken)
+            ?? throw new NotFoundException($"Attribute with ID {attributeId} was not found in category {categoryId}.");
+
+        var deletedName = attribute.Name;
+        db.Attributes.Remove(attribute);
+
+        await WriteAuditLogAsync(
+            action: "DeleteCategoryAttribute",
+            targetEntityType: nameof(ProductAttribute),
+            targetEntityId: attributeId.ToString(),
+            details: $"Deleted attribute '{deletedName}' from category ID {categoryId}.",
+            cancellationToken,
+            saveImmediately: false);
+
         await db.SaveChangesAsync(cancellationToken);
     }
 
     // ─────────────────────── Helpers ───────────────────────
+
+    private async Task ValidateSpecificationAttributesAsync(
+        int categoryId,
+        IReadOnlyList<UpsertProductSpecificationRequest> specifications,
+        CancellationToken cancellationToken)
+    {
+        var requestedIds = specifications.Select(s => s.AttributeId).Distinct().ToList();
+        var validIds = await db.Attributes
+            .AsNoTracking()
+            .Where(a => a.CategoryId == categoryId && requestedIds.Contains(a.Id))
+            .Select(a => a.Id)
+            .ToListAsync(cancellationToken);
+
+        var invalidIds = requestedIds.Except(validIds).ToList();
+        if (invalidIds.Count > 0)
+        {
+            throw new BadRequestException(
+                $"Specification attribute IDs [{string.Join(", ", invalidIds)}] do not exist in category ID {categoryId}.",
+                "INVALID_ATTRIBUTE_ID");
+        }
+    }
+
+    private async Task<Dictionary<int, int>> GetSellerReviewCountsAsync(
+        IReadOnlyList<int> sellerIds,
+        CancellationToken cancellationToken)
+    {
+        if (sellerIds.Count == 0)
+        {
+            return [];
+        }
+
+        var result = new Dictionary<int, int>(sellerIds.Count);
+        foreach (var sellerId in sellerIds)
+        {
+            result[sellerId] = await db.Reviews
+                .AsNoTracking()
+                .CountAsync(r => r.SellerId == sellerId || (r.Product != null && r.Product.SellerId == sellerId), cancellationToken);
+        }
+
+        return result;
+    }
+
+    private Task<(int DefaultUserLimit, int VerifiedFopLimit)> GetListingLimitsAsync(
+        CancellationToken cancellationToken) =>
+        ServiceHelpers.GetListingLimitsAsync(db, cancellationToken);
+
+    private Task WriteAuditLogAsync(
+        string action,
+        string targetEntityType,
+        string targetEntityId,
+        string details,
+        CancellationToken cancellationToken,
+        bool saveImmediately = true) =>
+        ServiceHelpers.WriteAuditLogAsync(
+            db,
+            currentUser,
+            action,
+            targetEntityType,
+            targetEntityId,
+            details,
+            cancellationToken,
+            saveImmediately);
 
     private async Task<HashSet<int>> GetCategoryAndDescendantIdsAsync(
         int rootCategoryId,
@@ -998,13 +1592,19 @@ public sealed class CatalogService(
         return result;
     }
 
-    private static ProductCardDto MapToProductCard(Product p) => new()
+    private static ProductCardDto MapToProductCard(Product p, int sellerReviewsCount) => new()
     {
         Id = p.Id,
         Title = p.Title,
+        Sku = p.Sku,
         Slug = GenerateSlug(p.Title, p.Id),
         PrimaryImageUrl = p.Images.OrderBy(i => i.SortOrder).Select(i => i.FilePath).FirstOrDefault(),
         PriceUah = p.Price,
+        PreviousPriceUah = p.PriceHistories
+            .OrderByDescending(h => h.ChangedAt)
+            .ThenByDescending(h => h.Id)
+            .Select(h => (decimal?)h.OldPrice)
+            .FirstOrDefault(),
         Condition = p.Condition,
         IsMarketplace = p.IsMarketplace || p.Seller.RoleId == 1,
         IsInStock = p.StockQuantity > 0,
@@ -1013,24 +1613,32 @@ public sealed class CatalogService(
         ReviewsCount = p.ReviewsCount,
         CategoryId = p.CategoryId,
         CategoryName = p.Category.Name,
-        Seller = MapSellerSummary(p)
+        Seller = MapSellerSummary(p, sellerReviewsCount)
     };
 
-    private static ProductDetailsResponse MapToProductDetails(Product p) => new()
+    private static ProductDetailsResponse MapToProductDetails(Product p, int sellerReviewsCount) => new()
     {
         Id = p.Id,
         Title = p.Title,
+        Sku = p.Sku,
         Slug = GenerateSlug(p.Title, p.Id),
         Description = p.Description ?? string.Empty,
         PriceUah = p.Price,
+        PreviousPriceUah = p.PriceHistories
+            .OrderByDescending(h => h.ChangedAt)
+            .ThenByDescending(h => h.Id)
+            .Select(h => (decimal?)h.OldPrice)
+            .FirstOrDefault(),
         Condition = p.Condition,
         IsMarketplace = p.IsMarketplace || p.Seller.RoleId == 1,
-        Status = p.IsDeleted ? ProductStatus.Archived : ProductStatus.Active,
+        Status = p.IsDeleted && p.Status == ProductStatus.Active ? ProductStatus.Archived : p.Status,
         StockQuantity = p.StockQuantity,
         Rating = (double)p.Rating,
         ReviewsCount = p.ReviewsCount,
         CategoryId = p.CategoryId,
         CategoryName = p.Category.Name,
+        BrandId = p.BrandId,
+        BrandName = p.Brand?.Name,
         ImageUrls = p.Images.OrderBy(i => i.SortOrder).Select(i => i.FilePath).ToList(),
         Specifications = p.AttributeValues
             .OrderBy(av => av.Attribute.Name)
@@ -1041,68 +1649,31 @@ public sealed class CatalogService(
                 Value = av.Value
             })
             .ToList(),
-        Seller = MapSellerSummary(p),
+        Seller = MapSellerSummary(p, sellerReviewsCount),
         CreatedAt = new DateTimeOffset(DateTime.SpecifyKind(p.CreatedAt, DateTimeKind.Utc)),
         UpdatedAt = new DateTimeOffset(DateTime.SpecifyKind(p.CreatedAt, DateTimeKind.Utc))
     };
 
-    private static ProductSellerSummaryDto MapSellerSummary(Product p) => new()
+    private static ProductSellerSummaryDto MapSellerSummary(Product p, int sellerReviewsCount) => new()
     {
         Id = p.Seller.Id,
         DisplayName = ResolveSellerDisplayName(p.IsMarketplace, p.Seller.RoleId, p.Seller.CompanyName, p.Seller.FullName),
         SellerType = ResolveSellerType(p.IsMarketplace, p.Seller.RoleId, p.Seller.SellerType),
         IsVerifiedSeller = p.IsMarketplace || p.Seller.RoleId == 1 || p.Seller.VerificationStatus == VerificationStatus.Approved,
         Rating = (double)p.Seller.Rating,
-        ReviewsCount = p.ReviewsCount
+        ReviewsCount = sellerReviewsCount
     };
 
     private static string ResolveSellerDisplayName(
         bool isMarketplace,
         int sellerRoleId,
         string? companyName,
-        string fullName)
-    {
-        if (isMarketplace || sellerRoleId == 1)
-        {
-            return !string.IsNullOrWhiteSpace(companyName) ? companyName : "Future Market";
-        }
+        string fullName) =>
+        ServiceHelpers.ResolveSellerDisplayName(isMarketplace, sellerRoleId, companyName, fullName);
 
-        return !string.IsNullOrWhiteSpace(companyName) ? companyName : fullName;
-    }
+    private static SellerType ResolveSellerType(bool isMarketplace, int sellerRoleId, SellerType? sellerType) =>
+        ServiceHelpers.ResolveSellerType(isMarketplace, sellerRoleId, sellerType);
 
-    private static SellerType ResolveSellerType(bool isMarketplace, int sellerRoleId, SellerType? sellerType)
-    {
-        if (isMarketplace || sellerRoleId == 1)
-        {
-            return SellerType.Marketplace;
-        }
-
-        if (sellerType.HasValue)
-        {
-            return sellerType.Value;
-        }
-
-        return sellerRoleId == 2 ? SellerType.Company : SellerType.Individual;
-    }
-
-    private static string GenerateSlug(string title, int id)
-    {
-        if (string.IsNullOrWhiteSpace(title))
-        {
-            return $"product-{id}";
-        }
-
-        var normalized = new string(title
-            .Trim()
-            .ToLowerInvariant()
-            .Select(ch => char.IsLetterOrDigit(ch) ? ch : '-')
-            .ToArray());
-
-        while (normalized.Contains("--", StringComparison.Ordinal))
-        {
-            normalized = normalized.Replace("--", "-", StringComparison.Ordinal);
-        }
-
-        return $"{normalized.Trim('-')}-{id}";
-    }
+    private static string GenerateSlug(string title, int id) =>
+        ServiceHelpers.GenerateSlug(title, id);
 }

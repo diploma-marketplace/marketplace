@@ -16,13 +16,14 @@ cd /opt/marketplace
 # 2. Захист сервера: firewall UFW (відкриті 22, 80, 443) і fail2ban
 sudo bash infra/scripts/harden.sh
 
+# Перед кроком 3 — файл .env (розділ «Backend на сервері», кроки 1–2): без нього не працює жодна команда docker compose
+
 # 3. Перший сертифікат (Nginx ще не запущений, порт 80 вільний)
 sudo docker compose run --rm -p 80:80 certbot certonly --standalone \
   -d diploma-marketplace.denmarkeast.cloudapp.azure.com \
   --register-unsafely-without-email --agree-tos
 
-# 4. Запуск сайту (перший раз збирає образ сайту з frontend/Dockerfile, кілька хвилин)
-sudo docker compose up -d --build
+# 4. Запуск сайту і backend — скриптом викладки, розділ «Викладка (CD)»
 
 # 5. Автопродовження сертифіката (таймер systemd)
 sudo cp infra/systemd/cert-renew.service infra/systemd/cert-renew.timer /etc/systemd/system/
@@ -81,29 +82,155 @@ bash infra/ci/test-backend.sh
 
 Обмеження: PostgreSQL лише в межах 17 (як в Azure), .NET лише в межах 10 (LTS), Nginx лише patch стабільної гілки. NuGet і npm — лише patch (виправлення помилок), не раніше ніж через тиждень після виходу; більші оновлення програмісти роблять самі, коли вирішать.
 
-Після злиття PR з новим образом на сервері недостатньо `git pull`, контейнер треба перестворити (`/opt/marketplace`):
+Після злиття PR з новим образом Node, Nginx або .NET (Dockerfile) новий образ сайту чи backend ставить звичайна викладка (розділ «Викладка (CD)»). Новий Redis — перестворити контейнер на сервері (`/opt/marketplace`), сесії лишаються в томі:
 
 ```bash
 sudo git pull --ff-only
-sudo docker compose pull
-sudo docker compose up -d --build
+sudo docker compose up -d redis
 ```
 
-`pull` оновлює готові образи (certbot), `--build` перебирає образ сайту, якщо змінились Node або Nginx у `frontend/Dockerfile`. Certbot окремо оновлювати не треба: таймер запускає його через `docker compose run`, і нова версія підтягнеться сама.
+Certbot окремо оновлювати не треба: таймер запускає його через `docker compose run`, і нова версія підтягнеться сама.
 
 ## Сайт (frontend)
 
 Nginx працює на своєму образі: [frontend/Dockerfile](../frontend/Dockerfile) спершу збирає frontend на Node, а в готовий образ кладе лише Nginx і зібрані файли. Конфіг Nginx в образ не зашитий, він підключається з `infra/nginx/conf.d`.
 
-Поки немає автоматичної викладки, після злиття змін у frontend образ збираємо на сервері (`/opt/marketplace`):
+Образ сайту збирає GitHub, на сервер його ставить скрипт викладки (розділ «Викладка (CD)»). Сайт перезапускається за кілька секунд. Зміни лише в конфігу Nginx збирати не треба: після `git pull` на сервері — `sudo docker compose exec nginx nginx -s reload`.
 
-```bash
-sudo git pull --ff-only
-sudo docker compose up -d --build
-sudo docker image prune -f        # прибрати старі версії образу
+## Backend на сервері
+
+Backend і Redis працюють у контейнерах поруч із Nginx (`docker-compose.yml`). Назовні відкритий лише Nginx: `/api/` він передає backend, а фото товарів (`/uploads/`) віддає сам із папки, яку заповнює backend. База — у Azure ([db/README.md](db/README.md)).
+
+Образ backend і образ міграцій збираємо **не на сервері**: для .NET SDK 1 ГБ пам'яті замало. Їх збирає GitHub ([.github/workflows/deploy.yml](../.github/workflows/deploy.yml)) і кладе в GHCR.
+
+Для `scp` і `ssh` сервер зручно один раз описати у `~/.ssh/config` (користувач і ключ — свої):
+
+```
+Host marketplace
+    HostName diploma-marketplace.denmarkeast.cloudapp.azure.com
+    User <користувач>
+    IdentityFile ~/.ssh/<ключ>
+    IdentitiesOnly yes
 ```
 
-Сайт перезапускається за кілька секунд. Зміни лише в конфігу Nginx збирати не треба: `sudo docker compose exec nginx nginx -s reload`.
+### Перший запуск
+
+Без файлу `.env` не працює жодна команда `docker compose` (зокрема продовження сертифіката): у ньому паролі backend і версія образів.
+
+0. На сервері: swap (запас пам'яті для backend, Redis і Nginx на 1 ГБ) і свіжий код:
+
+   ```bash
+   free -m                          # рядок Swap: близько 2047; якщо 0 — додати файл підкачки на 2 ГБ
+   cd /opt/marketplace && sudo git pull --ff-only
+   ```
+
+1. Папки на сервері для фото і ключів входу (Data Protection). Власник — користувач, під яким працює backend у контейнері (UID 1654):
+
+   ```bash
+   sudo mkdir -p /var/lib/marketplace/uploads /var/lib/marketplace/dataprotection
+   sudo chown 1654:1654 /var/lib/marketplace/uploads /var/lib/marketplace/dataprotection
+   sudo chmod 700 /var/lib/marketplace/dataprotection
+   ```
+
+2. Паролі — у `/opt/marketplace/.env` (зразок — [.env.example](../.env.example)). Пароль `marketplace_app` вписує адмін сам:
+
+   ```bash
+   sudo cp .env.example .env && sudo chmod 600 .env && sudo nano .env
+   ```
+
+3. Далі — розділ «Викладка (CD)»: налаштування один раз і перша викладка. Міграції скрипт викладки запускає сам.
+
+## Викладка (CD)
+
+Після злиття в `main` GitHub ([.github/workflows/deploy.yml](../.github/workflows/deploy.yml)) збирає три образи з номером коміту — `marketplace-backend`, `marketplace-migrations`, `marketplace-nginx` — і кладе в GHCR. Далі заходить на сервер користувачем `deploy`, а той може лише запустити скрипт викладки [scripts/deploy.sh](scripts/deploy.sh) (на сервері — `/usr/local/sbin/marketplace-deploy`). Скрипт:
+
+1. перевіряє дані: коміт — 40 символів hex і з `main`, відбитки — `sha256:<64 hex>`; дві викладки разом не йдуть;
+2. `git pull` до `main` — звідти `docker-compose.yml` і конфіг Nginx;
+3. завантажує образи **за відбитком** (тег можна перевісити, відбиток ні). Не завантажились — стоп, сайт не змінився;
+4. міграції під `marketplace_owner`. Впали — стоп, сайт працює на попередній версії;
+5. записує версію в `.env` (`IMAGE_TAG`, `BACKEND_DIGEST`, `NGINX_DIGEST`) і перезапускає backend і Nginx. Redis не чіпає, вхід не злітає;
+6. до 30 спроб чекає 200 від `/api/health` і головної (запит з самого сервера на 127.0.0.1) і звіряє, що контейнери на нових образах;
+7. не пройшло — повертає попередню версію, у GitHub викладка червона. Пройшло — пише рядок в `/var/lib/marketplace/deploy-history` і прибирає образи, крім поточної і попередньої версій.
+
+Викладка йде сама після кожного злиття в `main`, хвилини за три, разом із міграціями: тому міграції лише сумісні з попередньою версією backend (правило в [CONTRIBUTING](../CONTRIBUTING.md#міграції-бази)). Викласти `main` ще раз — Actions → deploy → Run workflow (гілка `main`). Якщо підряд злили кілька PR, викладка, що чекала в черзі, скасовується (cancelled) і викладається остання — це не помилка.
+
+Чому так безпечно: ключ `deploy` не відкриває термінал і тунелі (`restrict`), запускає лише скрипт, без аргументів (`infra/sudoers/marketplace-deploy`), а скрипт приймає лише коміт із `main` і образи за відбитком. Хто злив у `main`, той змінює сервер, тому `main` захищений: PR, ревʼю, 5 перевірок, `docker-compose.yml`, `infra/` і `.github/` схвалюють лише адміни (CODEOWNERS).
+
+### Налаштування один раз
+
+1. На сервері — свіжий код, скрипт і правило sudo:
+
+   ```bash
+   cd /opt/marketplace && sudo git pull --ff-only
+   # docker-compose.yml тепер бере версію з .env: поки не було першої викладки — нулі із зразка,
+   # інакше не працюватиме жодна команда docker compose (зокрема продовження сертифіката)
+   sudo grep -q '^BACKEND_DIGEST=' .env || sudo grep -E '^(IMAGE_TAG|BACKEND_DIGEST|NGINX_DIGEST)=' .env.example | sudo tee -a .env >/dev/null
+   sudo install -m 755 infra/scripts/deploy.sh /usr/local/sbin/marketplace-deploy
+   sudo visudo -cf infra/sudoers/marketplace-deploy && sudo install -m 440 infra/sudoers/marketplace-deploy /etc/sudoers.d/
+   ```
+
+2. Ключ для GitHub — на своєму комп'ютері, без пароля (його читає робот), і публічна частина на сервер:
+
+   ```bash
+   ssh-keygen -t ed25519 -N '' -C deploy@github-actions -f /tmp/deploy_key
+   scp /tmp/deploy_key.pub marketplace:/tmp/
+   ```
+
+3. На сервері — користувач `deploy` без пароля і не в групі docker. Ключ лише запускає скрипт, файл ключів належить root:
+
+   ```bash
+   sudo adduser --disabled-password --gecos '' deploy
+   sudo install -d -m 755 -o root -g root /home/deploy/.ssh
+   echo "restrict,command=\"sudo -n /usr/local/sbin/marketplace-deploy\" $(cat /tmp/deploy_key.pub)" | sudo tee /home/deploy/.ssh/authorized_keys >/dev/null
+   sudo chmod 644 /home/deploy/.ssh/authorized_keys && rm /tmp/deploy_key.pub
+   ```
+
+   Вхід для `deploy` — у `AllowUsers` ([ssh/custom.conf](ssh/custom.conf)). Поточну сесію SSH не закривати, поки не перевірили вхід:
+
+   ```bash
+   sudo cp infra/ssh/custom.conf /etc/ssh/sshd_config.d/custom.conf && sudo sshd -t && sudo systemctl restart ssh
+   ```
+
+   Перевірка зі свого комп'ютера: `ssh -i /tmp/deploy_key deploy@diploma-marketplace.denmarkeast.cloudapp.azure.com status` → «через SSH дозволено лише deploy».
+
+4. Пароль `marketplace_owner` для міграцій — на сервері, поза папкою репозиторію, лише root:
+
+   ```bash
+   sudo install -d -m 700 /etc/marketplace
+   sudo install -m 600 /dev/null /etc/marketplace/migrations.env && sudo nano /etc/marketplace/migrations.env
+   ```
+
+   Один рядок, без лапок:
+
+   ```
+   MIGRATIONS_CONNECTION=Host=pg-marketplace-diploma.postgres.database.azure.com;Port=5432;Database=marketplace;Username=marketplace_owner;Password=<пароль>;SSL Mode=VerifyFull;GSS Encryption Mode=Disable
+   ```
+
+5. GitHub: Settings → Environments → `production`:
+   - Deployment branches and tags: лише `main` (секрети викладки не отримає workflow з іншої гілки);
+   - секрет `DEPLOY_SSH_KEY` — вміст `/tmp/deploy_key`;
+   - секрет `DEPLOY_KNOWN_HOSTS` — вивід `ssh-keyscan -t ed25519 diploma-marketplace.denmarkeast.cloudapp.azure.com`. Відбиток звірити: `ssh-keygen -lf` від цього рядка і на сервері `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`;
+   - змінна `DEPLOY_HOST` — `diploma-marketplace.denmarkeast.cloudapp.azure.com`.
+
+   Після цього ключ на своєму комп'ютері: `shred -u /tmp/deploy_key`.
+
+6. Перша викладка: Actions → deploy → Run workflow. Попередньої версії ще немає, тож якщо вона не пройшла перевірку, автовідкату не буде: причина — у лозі job `deploy`, після виправлення запустити ще раз.
+
+### Відкат і стан
+
+```bash
+sudo marketplace-deploy status                  # поточна версія і останні викладки
+sudo marketplace-deploy rollback                # попередня версія з історії
+sudo marketplace-deploy rollback <коміт>        # конкретна версія з історії
+```
+
+Відкат повертає лише образи і без міграцій: базу назад старий пакет не поверне, тому міграції мають бути сумісні з попередньою версією (правило в CONTRIBUTING). `docker-compose.yml` і конфіг Nginx лишаються від поточного `main`.
+
+Якщо скрипт у репозиторії змінився, викладка попередить у лозі — оновити копію на сервері: `sudo install -m 755 /opt/marketplace/infra/scripts/deploy.sh /usr/local/sbin/marketplace-deploy`.
+
+### Тестові дані (моки) в каталозі
+
+Каталог поки показує тестові дані, а вхід, реєстрація і профіль уже працюють із backend. Перемикач — `VITE_USE_MOCKS` у [.github/workflows/deploy.yml](../.github/workflows/deploy.yml): інше значення — новий коміт і новий образ сайту, тому через PR і далі звичайна викладка.
 
 ## База даних
 

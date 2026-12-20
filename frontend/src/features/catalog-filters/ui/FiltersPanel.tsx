@@ -37,7 +37,7 @@ export function FiltersPanel() {
             checked={!filters.category}
             onChange={() => update({ category: undefined })}
           />
-          {t('catalog.allCategories')}  
+          {t('catalog.allCategories')}
         </label>
         {mockCategories.map((c) => (
           <label key={c.id} className={styles.check}>
@@ -47,14 +47,12 @@ export function FiltersPanel() {
               checked={filters.category === c.slug}
               onChange={() => update({ category: c.slug })}
             />
-            {categoryTranslations[c.slug]
-              ? t(categoryTranslations[c.slug])
-              : c.name}
+            {categoryTranslations[c.slug] ? t(categoryTranslations[c.slug]) : c.name}
           </label>
         ))}
       </fieldset>
 
-      {facets && (
+      {facets && facets.priceRange.max > facets.priceRange.min && (
         <PriceRange
           key={`${facets.priceRange.min}-${facets.priceRange.max}-${filters.min}-${filters.max}`}
           bounds={facets.priceRange}

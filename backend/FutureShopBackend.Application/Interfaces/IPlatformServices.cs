@@ -25,9 +25,32 @@ public interface IReviewService
 public interface IConversationService
 {
     Task<PagedResponse<ConversationSummaryDto>> GetMyConversationsAsync(PaginationQuery query, CancellationToken cancellationToken = default);
+    Task<ConversationSummaryDto> GetConversationByIdAsync(int conversationId, CancellationToken cancellationToken = default);
     Task<ConversationSummaryDto> StartConversationAsync(StartConversationRequest request, CancellationToken cancellationToken = default);
-    Task<PagedResponse<ChatMessageDto>> GetMessagesAsync(int conversationId, PaginationQuery query, CancellationToken cancellationToken = default);
+    Task<PagedResponse<ChatMessageDto>> GetMessagesAsync(int conversationId, ConversationMessagesQuery query, CancellationToken cancellationToken = default);
     Task<ChatMessageDto> SendMessageAsync(int conversationId, SendMessageRequest request, CancellationToken cancellationToken = default);
+    Task<MarkMessagesReadResponse> MarkConversationAsReadAsync(int conversationId, CancellationToken cancellationToken = default);
+    Task<UnreadMessagesCountResponse> GetUnreadCountAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Pushes real-time chat events (new messages, read receipts, unread count updates) to connected clients.
+/// </summary>
+public interface IChatRealtimeNotifier
+{
+    Task NotifyMessageSentAsync(
+        int conversationId,
+        int recipientUserId,
+        ChatMessageDto message,
+        UnreadMessagesCountResponse recipientUnreadCount,
+        CancellationToken cancellationToken = default);
+
+    Task NotifyMessagesReadAsync(
+        int conversationId,
+        int readerUserId,
+        MessagesReadEventDto readEvent,
+        UnreadMessagesCountResponse readerUnreadCount,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -36,6 +59,8 @@ public interface IConversationService
 public interface IReportService
 {
     Task<ReportDetailsDto> CreateReportAsync(CreateReportRequest request, CancellationToken cancellationToken = default);
+    Task<PagedResponse<ReportDetailsDto>> GetReportsAsync(ReportStatus? status, PaginationQuery query, CancellationToken cancellationToken = default);
+    Task<ReportDetailsDto> UpdateReportStatusAsync(int reportId, ResolveReportRequest request, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

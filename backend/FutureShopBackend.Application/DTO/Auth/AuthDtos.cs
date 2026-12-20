@@ -53,10 +53,10 @@ public sealed record CompanyRegistrationDetails
     [StringLength(200)]
     public required string CompanyName { get; init; }
 
-    /// <summary>State registration code (EDRPOU).</summary>
+    /// <summary>State registration code (EDRPOU, 8 digits).</summary>
     /// <example>12345678</example>
     [Required]
-    [StringLength(16, MinimumLength = 8)]
+    [RegularExpression(@"^\d{8}$", ErrorMessage = "EDRPOU must contain exactly 8 digits.")]
     public required string EdrpouCode { get; init; }
 
     /// <summary>Official legal address of the company.</summary>

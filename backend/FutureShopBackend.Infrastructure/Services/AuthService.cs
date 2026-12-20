@@ -2,11 +2,12 @@ using FutureShopBackend.Application.DTO.Auth;
 using FutureShopBackend.Application.DTO.Common;
 using FutureShopBackend.Application.Exceptions;
 using FutureShopBackend.Application.Interfaces;
+using FutureShopBackend.Application.Validation;
 using FutureShopBackend.Domain.Entities;
 using FutureShopBackend.Domain.Enums;
 using Microsoft.AspNetCore.Identity;
 
-namespace FutureShopBackend.Application.Services;
+namespace FutureShopBackend.Infrastructure.Services;
 
 /// <summary>
 /// Handles account registration, authentication, and session profile lookups.
@@ -23,8 +24,22 @@ public sealed class AuthService(
     {
         if (request.Role == UserRole.Admin)
             throw new ForbiddenException("Admin accounts cannot be self-registered.");
+        if (request.Role == UserRole.Guest)
+            throw new BadRequestException("Guest accounts cannot be registered.", "INVALID_ROLE");
         if (request.Role == UserRole.Company && request.CompanyDetails is null)
             throw new BadRequestException("Company details are required for company accounts.", "VALIDATION_ERROR");
+
+        string? normalizedEdrpou = null;
+        if (request.Role == UserRole.Company && request.CompanyDetails is not null)
+        {
+            normalizedEdrpou = request.CompanyDetails.EdrpouCode.Trim();
+            if (!TaxCodeValidator.IsValidEdrpou(normalizedEdrpou))
+            {
+                throw new BadRequestException(
+                    "EDRPOU for Company must be a valid 8-digit code.",
+                    "INVALID_TAX_CODE");
+            }
+        }
 
         var user = new ApplicationUser
         {
@@ -32,10 +47,10 @@ public sealed class AuthService(
             Email = request.Email,
             PhoneNumber = request.PhoneNumber,
             FullName = request.FullName,
-            RoleId = request.Role == UserRole.Company ? 2 : 3, // Role ID from AppDbContext seed data
+            RoleId = ServiceHelpers.MapRoleToId(request.Role),
             SellerType = request.Role == UserRole.Company ? SellerType.Company : null,
             CompanyName = request.CompanyDetails?.CompanyName,
-            TaxIdentificationCode = request.CompanyDetails?.EdrpouCode,
+            TaxIdentificationCode = normalizedEdrpou,
             Address = request.CompanyDetails?.LegalAddress,
             WebsiteUrl = request.CompanyDetails?.WebsiteUrl,
             VerificationStatus = request.Role == UserRole.Company && request.CompanyDetails is not null
@@ -68,13 +83,29 @@ public sealed class AuthService(
         var user = await users.FindByEmailAsync(request.Email);
 
         // Return an identical error for unknown email and invalid password to prevent user enumeration.
-        if (user is null || !await users.CheckPasswordAsync(user, request.Password))
+        if (user is null)
             throw new UnauthorizedException("Invalid email or password.", "INVALID_CREDENTIALS");
 
-        if (await users.IsLockedOutAsync(user))
+        if (user.AccountStatus == AccountStatus.Deactivated)
+            throw new ForbiddenException("Account has been deactivated.", "ACCOUNT_DEACTIVATED");
+
+        if (user.AccountStatus == AccountStatus.PermanentlyBlocked)
+            throw new ForbiddenException("Account is permanently blocked.", "ACCOUNT_BLOCKED");
+
+        if ((user.AccountStatus == AccountStatus.TemporarilyBlocked && user.LockoutEnd > DateTimeOffset.UtcNow) ||
+            await users.IsLockedOutAsync(user))
             throw new ForbiddenException("Account is temporarily blocked.", "ACCOUNT_BLOCKED");
 
-        var role = user.RoleId == 2 ? UserRole.Company : (user.RoleId == 1 ? UserRole.Admin : UserRole.User);
+        if (!await users.CheckPasswordAsync(user, request.Password))
+        {
+            await users.AccessFailedAsync(user);
+            throw new UnauthorizedException("Invalid email or password.", "INVALID_CREDENTIALS");
+        }
+
+        if (await users.GetAccessFailedCountAsync(user) > 0)
+            await users.ResetAccessFailedCountAsync(user);
+
+        var role = ServiceHelpers.MapIdToRole(user.RoleId);
         var expires = DateTimeOffset.UtcNow.Add(request.RememberMe ? RememberMeLifetime : SessionLifetime);
 
         return ToResponse(user, role, expires);
@@ -89,7 +120,7 @@ public sealed class AuthService(
         var user = await users.FindByIdAsync(userId.ToString())
             ?? throw new UnauthorizedException();
 
-        var role = user.RoleId == 2 ? UserRole.Company : (user.RoleId == 1 ? UserRole.Admin : UserRole.User);
+        var role = ServiceHelpers.MapIdToRole(user.RoleId);
         return ToResponse(user, role, DateTimeOffset.UtcNow.Add(SessionLifetime));
     }
 
@@ -109,7 +140,7 @@ public sealed class AuthService(
         FullName = user.FullName,
         AvatarUrl = user.AvatarUrl,
         Role = role,
-        AccountStatus = AccountStatus.Active,
+        AccountStatus = ServiceHelpers.ResolveAccountStatus(user),
         VerificationStatus = user.VerificationStatus,
         PreferredLanguage = user.PreferredLanguage,
         PreferredTheme = user.PreferredTheme,

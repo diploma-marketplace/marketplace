@@ -4,21 +4,35 @@ import { HomePage } from '@/pages/home';
 import { ProfilePage } from '@/pages/profile';
 import { CatalogPage } from '@/pages/catalog';
 import { ProductPage } from '@/pages/product';
+import { TermsPage, PrivacyPage, CookiesPage, ProhibitedItemsPage } from '@/pages/legal';
+import { ErrorPage, NotFoundPage } from '@/pages/errors';
+
 
 export const router = createBrowserRouter([
   {
     path: '/',
-    element: <MainLayout />,
+    element: <MainLayout/>,
+    errorElement: <ErrorPage/>, // last resort, no header/footer
     children: [
       {
-        element: <SidebarLayout />,
+        errorElement: <ErrorPage/>, //used for every page below, header and footer stay
         children: [
-          { index: true, element: <HomePage /> },
-          { path: 'catalog', element: <CatalogPage /> },
+          {
+            element: <SidebarLayout/>,
+            children: [
+              {index: true, element: <HomePage/>},
+              {path: 'catalog', element: <CatalogPage/>},
+            ],
+          },
+          {path: 'profile', element: <ProfilePage/>},
+          { path: 'product/:id', element: <ProductPage /> },
+          {path: 'terms', element: <TermsPage/>},
+          {path: 'privacy', element: <PrivacyPage/>},
+          {path: 'cookies', element: <CookiesPage/>},
+          {path: 'prohibited-items', element: <ProhibitedItemsPage/>},
+          {path: '*', element: <NotFoundPage/>},
         ],
       },
-      { path: 'profile', element: <ProfilePage /> },
-      { path: 'product/:id', element: <ProductPage /> },
     ],
   },
 ]);

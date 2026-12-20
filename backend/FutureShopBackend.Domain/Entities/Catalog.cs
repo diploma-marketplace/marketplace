@@ -20,6 +20,19 @@ namespace FutureShopBackend.Domain.Entities
     }
 
     /// <summary>
+    /// Product brand managed by platform administrators.
+    /// </summary>
+    public class Brand
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string Slug { get; set; } = string.Empty;
+        public string? LogoUrl { get; set; }
+
+        public ICollection<Product> Products { get; set; } = new List<Product>();
+    }
+
+    /// <summary>
     /// Product listing offered either by the first-party Marketplace or by a third-party seller.
     /// </summary>
     public class Product
@@ -32,11 +45,16 @@ namespace FutureShopBackend.Domain.Entities
         public int CategoryId { get; set; }
         public Category Category { get; set; } = null!;
 
+        public int? BrandId { get; set; }
+        public Brand? Brand { get; set; }
+
         public string Title { get; set; } = string.Empty;
+        public string? Sku { get; set; }
         public string? Description { get; set; }
         public decimal Price { get; set; }
         public int StockQuantity { get; set; }
         public ProductCondition Condition { get; set; } = ProductCondition.New;
+        public ProductStatus Status { get; set; } = ProductStatus.Active;
         public bool IsMarketplace { get; set; }
         public decimal Rating { get; set; }
         public int ReviewsCount { get; set; }
@@ -46,6 +64,21 @@ namespace FutureShopBackend.Domain.Entities
         public ICollection<ProductImage> Images { get; set; } = new List<ProductImage>();
         public ICollection<ProductAttributeValue> AttributeValues { get; set; } = new List<ProductAttributeValue>();
         public ICollection<Review> Reviews { get; set; } = new List<Review>();
+        public ICollection<ProductPriceHistory> PriceHistories { get; set; } = new List<ProductPriceHistory>();
+    }
+
+    /// <summary>
+    /// Tracks historical price changes for a product when its price is updated.
+    /// </summary>
+    public class ProductPriceHistory
+    {
+        public int Id { get; set; }
+        public int ProductId { get; set; }
+        public Product Product { get; set; } = null!;
+
+        public decimal OldPrice { get; set; }
+        public decimal NewPrice { get; set; }
+        public DateTime ChangedAt { get; set; } = DateTime.UtcNow;
     }
 
     /// <summary>

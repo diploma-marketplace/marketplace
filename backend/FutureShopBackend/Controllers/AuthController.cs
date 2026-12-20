@@ -18,7 +18,6 @@ namespace FutureShopBackend.Api.Controllers;
 [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status500InternalServerError)]
 public class AuthController(IAuthService authService) : ControllerBase
 {
-    private static readonly TimeSpan SessionLifetime = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan RememberMeLifetime = TimeSpan.FromDays(14);
 
     /// <summary>
@@ -78,7 +77,8 @@ public class AuthController(IAuthService authService) : ControllerBase
             new(ClaimTypes.NameIdentifier, session.UserId.ToString()),
             new(ClaimTypes.Email, session.Email),
             new(ClaimTypes.Name, session.FullName),
-            new(ClaimTypes.Role, session.Role.ToString())
+            new(ClaimTypes.Role, session.Role.ToString()),
+            new(ClaimTypes.Role, session.Role.ToString().ToLowerInvariant())
         };
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
 

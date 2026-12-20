@@ -1,0 +1,19 @@
+.root {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  margin: auto;
+  padding: var(--space-6) 0;
+}
+
+.message {
+  text-align: center;
+}
+
+.description {
+  margin-top: 0;
+  text-align: center;
+}
