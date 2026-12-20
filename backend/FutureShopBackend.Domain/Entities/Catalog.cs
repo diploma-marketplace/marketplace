@@ -58,6 +58,7 @@ namespace FutureShopBackend.Domain.Entities
         public bool IsMarketplace { get; set; }
         public decimal Rating { get; set; }
         public int ReviewsCount { get; set; }
+        public long ViewsCount { get; set; }
         public bool IsDeleted { get; set; } // Soft delete flag
         public DateTime CreatedAt { get; set; }
 

@@ -943,6 +943,12 @@ namespace FutureShopBackend.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("title");
 
+                    b.Property<long>("ViewsCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("views_count");
+
                     b.HasKey("Id")
                         .HasName("pk_products");
 
@@ -963,6 +969,8 @@ namespace FutureShopBackend.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_products_price_positive", "price > 0");
 
                             t.HasCheckConstraint("ck_products_stock_non_negative", "stock_quantity >= 0");
+
+                            t.HasCheckConstraint("ck_products_views_count_non_negative", "views_count >= 0");
                         });
                 });
 
