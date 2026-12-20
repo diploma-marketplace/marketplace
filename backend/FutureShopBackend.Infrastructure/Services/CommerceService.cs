@@ -551,6 +551,7 @@ public sealed class CommerceService(
                 UserId = userId,
                 TotalPrice = groupTotal,
                 ShippingAddress = shippingAddress.Length > 500 ? shippingAddress[..500] : shippingAddress,
+                PaymentMethod = request.PaymentMethod,
                 PaymentStatus = PaymentStatus.Pending,
                 OrderStatus = OrderStatus.Created,
                 CreatedAt = DateTime.UtcNow
@@ -743,7 +744,7 @@ public sealed class CommerceService(
             SellerId = firstSeller?.Id ?? 0,
             SellerName = firstSeller is not null ? (firstSeller.CompanyName ?? firstSeller.FullName) : string.Empty,
             Status = order.OrderStatus,
-            PaymentMethod = PaymentMethod.TestCard,
+            PaymentMethod = order.PaymentMethod,
             PaymentStatus = order.PaymentStatus,
             Shipping = new ShippingDetailsDto
             {
@@ -778,6 +779,7 @@ public sealed class CommerceService(
         var order = await db.Orders
             .Include(o => o.Items)
                 .ThenInclude(i => i.Product)
+            .Include(o => o.PaymentTransactions)
             .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken)
             ?? throw new NotFoundException($"Order with ID {orderId} was not found.");
 
@@ -816,6 +818,15 @@ public sealed class CommerceService(
             else if (targetStatus == OrderStatus.Returned && order.PaymentStatus == PaymentStatus.Succeeded)
             {
                 order.PaymentStatus = PaymentStatus.Refunded;
+                var succeededTx = order.PaymentTransactions
+                    .OrderByDescending(p => p.CreatedAt)
+                    .ThenByDescending(p => p.Id)
+                    .FirstOrDefault(p => p.Status == PaymentStatus.Succeeded);
+                if (succeededTx is not null)
+                {
+                    succeededTx.Status = PaymentStatus.Refunded;
+                    succeededTx.ProcessedAt = DateTime.UtcNow;
+                }
             }
         }
 
