@@ -212,4 +212,35 @@ public class SellerVerificationTests
         var ex = await act.Should().ThrowAsync<BadRequestException>();
         ex.Which.ErrorCode.Should().Be(expectedErrorCode);
     }
+
+    [Fact]
+    public async Task SubmitVerificationAsync_WhenAlreadyPending_ThrowsConflict()
+    {
+        // Arrange
+        using var db = TestDbContextFactory.Create(nameof(SubmitVerificationAsync_WhenAlreadyPending_ThrowsConflict));
+        await TestDbContextFactory.SeedTestDataAsync(db);
+
+        var user = await db.Users.FindAsync(10);
+        user!.VerificationStatus = VerificationStatus.Pending;
+        await db.SaveChangesAsync();
+
+        var currentUser = CreateCurrentUserMock(10);
+        var service = new UserService(db, CreateMockUserManager(), currentUser.Object);
+
+        var request = new SubmitSellerVerificationRequest
+        {
+            IsSoleProprietor = true,
+            LegalEntityName = "ФОП Іваненко Іван Іванович",
+            TaxIdentificationCode = "1234567899",
+            LegalAddress = "м. Київ, вул. Хрещатик, 1",
+            BankIban = "UA213223130000026007233566001"
+        };
+
+        // Act
+        var act = () => service.SubmitVerificationAsync(request);
+
+        // Assert
+        var ex = await act.Should().ThrowAsync<ConflictException>();
+        ex.Which.ErrorCode.Should().Be("VERIFICATION_ALREADY_PENDING");
+    }
 }

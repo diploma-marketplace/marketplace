@@ -197,6 +197,13 @@ public sealed class UserService(
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken)
             ?? throw new UnauthorizedException();
 
+        if (user.VerificationStatus == VerificationStatus.Pending)
+        {
+            throw new ConflictException(
+                "Verification request is already pending review.",
+                "VERIFICATION_ALREADY_PENDING");
+        }
+
         // Determine whether the seller is registering as a FOP (sole proprietor) or Company.
         // Accounts with RoleId 2 are Company accounts; accounts with RoleId 3 verify as FOP.
         var sellerType = user.RoleId == 2
