@@ -11,10 +11,8 @@ x-logging: &logging
 services:
   # Nginx — вхід на сайт: HTTPS, сторінки фронтенду, далі /api → backend
   nginx:
-    build:
-      context: ./frontend             # свій образ: Nginx і зібраний frontend, версії у frontend/Dockerfile
-      args:
-        VITE_USE_MOCKS: ${VITE_USE_MOCKS:-true}   # тестові дані в каталозі; вимкнути: VITE_USE_MOCKS=false у .env
+    # Свій образ: Nginx і зібраний frontend (frontend/Dockerfile). Збирає GitHub, версію в .env записує скрипт викладки
+    image: ghcr.io/diploma-marketplace/marketplace-nginx@${NGINX_DIGEST:?немає NGINX_DIGEST у .env, див. infra/README.md}
     restart: unless-stopped           # піднімається сам після збою/перезавантаження
     ports:
       - "80:80"                       # HTTP: перевірка Let's Encrypt і редірект на HTTPS
@@ -28,8 +26,8 @@ services:
 
   # Backend (ASP.NET Core): API на /api/. Назовні портів немає, до нього ходить лише Nginx
   backend:
-    image: marketplace-backend:local  # образ збирається не на сервері (1 ГБ пам'яті мало), а завантажується через docker load
-    pull_policy: never                # не шукати образ на Docker Hub
+    # Образ збирає GitHub (1 ГБ пам'яті сервера для .NET SDK мало), версію в .env записує скрипт викладки
+    image: ghcr.io/diploma-marketplace/marketplace-backend@${BACKEND_DIGEST:?немає BACKEND_DIGEST у .env, див. infra/README.md}
     restart: unless-stopped
     env_file: .env                    # паролі бази: лише на сервері, права 600, не в Git (зразок — .env.example)
     environment:

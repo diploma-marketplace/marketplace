@@ -59,9 +59,19 @@ namespace FutureShopBackend.Infrastructure
             // Reviews and automatic product/seller rating recalculation service
             services.AddScoped<IReviewService, ReviewService>();
 
+            // Buyer-seller direct messaging conversations
+            services.AddScoped<IConversationService, ConversationService>();
+
             // User complaints, moderation reports, and private platform administration
             services.AddScoped<IReportService, ReportService>();
             services.AddScoped<IAdminService, AdminService>();
+
+            // User notifications, wishlist price-drop alerting, and transactional email delivery
+            services.AddSingleton<IPriceDropEmailTemplateRenderer, PriceDropEmailTemplateRenderer>();
+            services.AddScoped<IEmailSender, SmtpEmailSender>();
+            services.AddScoped<NotificationService>();
+            services.AddScoped<INotificationService>(sp => sp.GetRequiredService<NotificationService>());
+            services.AddScoped<IPriceDropNotificationService>(sp => sp.GetRequiredService<NotificationService>());
 
             return services;
         }
