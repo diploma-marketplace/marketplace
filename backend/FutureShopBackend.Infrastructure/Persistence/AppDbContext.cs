@@ -116,6 +116,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             {
                 t.HasCheckConstraint("ck_products_price_positive", "price > 0");
                 t.HasCheckConstraint("ck_products_stock_non_negative", "stock_quantity >= 0");
+                t.HasCheckConstraint("ck_products_views_count_non_negative", "views_count >= 0");
             });
 
             e.Property(p => p.Title).IsRequired().HasMaxLength(300);
@@ -131,6 +132,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             e.Property(p => p.IsMarketplace).HasDefaultValue(false);
             e.Property(p => p.Rating).HasPrecision(3, 2).HasDefaultValue(0m);
             e.Property(p => p.ReviewsCount).HasDefaultValue(0);
+            e.Property(p => p.ViewsCount).HasDefaultValue(0L);
             e.Property(p => p.IsDeleted).HasDefaultValue(false);
             e.Property(p => p.CreatedAt).HasDefaultValueSql("now()");
 
