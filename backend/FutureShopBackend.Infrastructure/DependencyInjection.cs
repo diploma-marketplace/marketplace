@@ -50,11 +50,12 @@ namespace FutureShopBackend.Infrastructure
             services.AddScoped<IProductService>(sp => sp.GetRequiredService<CatalogService>());
             services.AddScoped<ICategoryService>(sp => sp.GetRequiredService<CatalogService>());
 
-            // Shopping cart (grouped by seller), wishlist, and order checkout services
+            // Shopping cart (grouped by seller), wishlist, order checkout, and sandbox payment services
             services.AddScoped<CommerceService>();
             services.AddScoped<ICartService>(sp => sp.GetRequiredService<CommerceService>());
             services.AddScoped<IWishlistService>(sp => sp.GetRequiredService<CommerceService>());
             services.AddScoped<IOrderService>(sp => sp.GetRequiredService<CommerceService>());
+            services.AddScoped<IPaymentService, PaymentService>();
 
             // Reviews and automatic product/seller rating recalculation service
             services.AddScoped<IReviewService, ReviewService>();
