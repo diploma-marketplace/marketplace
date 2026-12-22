@@ -56,7 +56,7 @@ jobs:
           build backend    -f backend/FutureShopBackend/Dockerfile backend
           build migrations -f backend/FutureShopBackend/Dockerfile --target migrations backend
           # Моки задаються тут, а не змінною GitHub: інше значення — новий коміт і новий тег
-          build nginx      --build-arg VITE_USE_MOCKS=true frontend
+          build nginx      --build-arg VITE_USE_MOCKS=false frontend
       - name: Вихід з GHCR
         if: always()
         run: docker logout ghcr.io
