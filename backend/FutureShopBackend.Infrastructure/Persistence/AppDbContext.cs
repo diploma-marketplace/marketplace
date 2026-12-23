@@ -416,7 +416,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             e.Property(v => v.LegalAddress).IsRequired().HasMaxLength(300);
             e.Property(v => v.BankIban).IsRequired().HasMaxLength(34);
             e.Property(v => v.Status).HasConversion(Lower<VerificationStatus>()).HasMaxLength(20)
-                .HasDefaultValue(VerificationStatus.Pending);
+                .HasDefaultValue(VerificationStatus.Pending)
+                .HasSentinel(VerificationStatus.Pending);
             e.Property(v => v.ReviewerComment).HasMaxLength(1000);
             e.Property(v => v.SubmittedAt).HasDefaultValueSql("now()");
 
