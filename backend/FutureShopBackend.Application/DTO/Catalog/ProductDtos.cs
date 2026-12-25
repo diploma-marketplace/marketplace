@@ -115,6 +115,7 @@ public sealed record ProductCardDto
 {
     public int Id { get; init; }
     public string Title { get; init; } = string.Empty;
+    public string? Sku { get; init; }
     public string Slug { get; init; } = string.Empty;
     public string? PrimaryImageUrl { get; init; }
     public decimal PriceUah { get; init; }
@@ -137,6 +138,7 @@ public sealed record ProductDetailsResponse
 {
     public int Id { get; init; }
     public string Title { get; init; } = string.Empty;
+    public string? Sku { get; init; }
     public string Slug { get; init; } = string.Empty;
     public string Description { get; init; } = string.Empty;
     public decimal PriceUah { get; init; }
@@ -167,6 +169,7 @@ public sealed record ProductQuickViewResponse
 {
     public int Id { get; init; }
     public string Title { get; init; } = string.Empty;
+    public string? Sku { get; init; }
     public decimal PriceUah { get; init; }
     public decimal? PreviousPriceUah { get; init; }
     public ProductCondition Condition { get; init; }
@@ -253,6 +256,9 @@ public sealed record UpsertProductRequest
     [StringLength(200, MinimumLength = 3)]
     public required string Title { get; init; }
 
+    [StringLength(100)]
+    public string? Sku { get; init; }
+
     [Required]
     [StringLength(10000, MinimumLength = 10)]
     public required string Description { get; init; }
@@ -294,14 +300,19 @@ public sealed record UpdateProductStatusRequest
 }
 
 /// <summary>
-/// Engagement statistics for a seller's product listing.
+/// Engagement and sales statistics for a seller's product listing.
+/// User/FOP accounts receive real views and wishlist counts; Company/Admin accounts also receive sales, revenue, and conversion.
 /// </summary>
 public sealed record ProductStatisticsResponse
 {
     public int ProductId { get; init; }
+    public bool IsExtendedAnalytics { get; init; }
     public long ViewsCount { get; init; }
     public int WishlistAdditionsCount { get; init; }
-    public int CompletedSalesCount { get; init; }
+    public int? OrdersCount { get; init; }
+    public int? CompletedSalesCount { get; init; }
+    public decimal? RevenueUah { get; init; }
+    public decimal? ConversionRatePercent { get; init; }
 }
 
 /// <summary>

@@ -1,0 +1,94 @@
+# Викладка після злиття в main: образи backend, міграцій і сайту з номером коміту в GHCR,
+# далі сервер ставить їх за відбитками (infra/scripts/deploy.sh). Вручну з вкладки Actions — викласти main ще раз.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:            # ручний запуск з вкладки Actions
+
+permissions: {}                 # права видаються кожному job окремо
+
+jobs:
+  images:
+    name: images
+    if: github.ref == 'refs/heads/main'   # ручний запуск з іншої гілки не кладе образи в GHCR
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write           # лише цей job пише в GHCR
+    # Відбитки образів (sha256): викладка йде за ними, а не за тегом — тег можна перевісити, відбиток ні
+    outputs:
+      backend: ${{ steps.push.outputs.backend }}
+      migrations: ${{ steps.push.outputs.migrations }}
+      nginx: ${{ steps.push.outputs.nginx }}
+    env:
+      REGISTRY: ghcr.io/${{ github.repository_owner }}
+      TAG: ${{ github.sha }}    # повний номер коміту: який код, такий і образ
+      SOURCE: ${{ github.server_url }}/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false   # токен не лишається в папці після checkout
+      - name: Вхід у GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      - name: Збірка і завантаження образів
+        id: push
+        run: |
+          # $1 — назва образу, далі — аргументи docker build
+          build() {
+            local name=$1; shift
+            local ref="$REGISTRY/marketplace-$name:$TAG"
+            # Мітка source звʼязує пакет у GHCR з репозиторієм
+            docker build --label "org.opencontainers.image.source=$SOURCE" -t "$ref" "$@"
+            # Відбиток беремо з власного push, а не з GHCR: так це точно наш образ
+            local digest
+            digest=$(docker push "$ref" | grep -oE 'digest: sha256:[0-9a-f]{64}' | tail -1 | cut -d' ' -f2)
+            [[ -n $digest ]] || { echo "ПОМИЛКА: немає відбитка для $ref" >&2; exit 1; }
+            echo "$name=$digest" >> "$GITHUB_OUTPUT"
+            echo "- \`$name\`: \`$REGISTRY/marketplace-$name@$digest\`" >> "$GITHUB_STEP_SUMMARY"
+          }
+          echo "### Образи для \`$TAG\`" >> "$GITHUB_STEP_SUMMARY"
+          build backend    -f backend/FutureShopBackend/Dockerfile backend
+          build migrations -f backend/FutureShopBackend/Dockerfile --target migrations backend
+          # Моки задаються тут, а не змінною GitHub: інше значення — новий коміт і новий тег
+          build nginx      --build-arg VITE_USE_MOCKS=false frontend
+      - name: Вихід з GHCR
+        if: always()
+        run: docker logout ghcr.io
+
+  deploy:
+    name: deploy
+    needs: images
+    if: github.ref == 'refs/heads/main'   # після кожного злиття в main і вручну з main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: {}             # токен GitHub не потрібен: на сервер заходимо ключем deploy
+    environment: production     # секрети викладки; environment дозволений лише для main
+    concurrency:                # одна викладка за раз; та, що чекає, поступається новішій (cancelled), поточна не зупиняється
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - name: Викладка на сервер
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}    # відбиток сервера: підмінений сервер ключ не отримає
+          HOST: ${{ vars.DEPLOY_HOST }}
+          BACKEND: ${{ needs.images.outputs.backend }}
+          MIGRATIONS: ${{ needs.images.outputs.migrations }}
+          NGINX: ${{ needs.images.outputs.nginx }}
+        run: |
+          umask 077                 # ключ одразу з правами лише для власника
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # На сервері ключ deploy запускає лише скрипт викладки, рядок команди — його аргументи
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              "deploy@$HOST" deploy "$GITHUB_SHA" "$BACKEND" "$MIGRATIONS" "$NGINX"
+      - name: Прибрати ключ
+        if: always()
+        run: rm -f ~/.ssh/deploy

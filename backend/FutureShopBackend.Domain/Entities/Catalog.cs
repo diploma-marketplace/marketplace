@@ -49,19 +49,37 @@ namespace FutureShopBackend.Domain.Entities
         public Brand? Brand { get; set; }
 
         public string Title { get; set; } = string.Empty;
+        public string? Sku { get; set; }
         public string? Description { get; set; }
         public decimal Price { get; set; }
         public int StockQuantity { get; set; }
         public ProductCondition Condition { get; set; } = ProductCondition.New;
+        public ProductStatus Status { get; set; } = ProductStatus.Active;
         public bool IsMarketplace { get; set; }
         public decimal Rating { get; set; }
         public int ReviewsCount { get; set; }
+        public long ViewsCount { get; set; }
         public bool IsDeleted { get; set; } // Soft delete flag
         public DateTime CreatedAt { get; set; }
 
         public ICollection<ProductImage> Images { get; set; } = new List<ProductImage>();
         public ICollection<ProductAttributeValue> AttributeValues { get; set; } = new List<ProductAttributeValue>();
         public ICollection<Review> Reviews { get; set; } = new List<Review>();
+        public ICollection<ProductPriceHistory> PriceHistories { get; set; } = new List<ProductPriceHistory>();
+    }
+
+    /// <summary>
+    /// Tracks historical price changes for a product when its price is updated.
+    /// </summary>
+    public class ProductPriceHistory
+    {
+        public int Id { get; set; }
+        public int ProductId { get; set; }
+        public Product Product { get; set; } = null!;
+
+        public decimal OldPrice { get; set; }
+        public decimal NewPrice { get; set; }
+        public DateTime ChangedAt { get; set; } = DateTime.UtcNow;
     }
 
     /// <summary>

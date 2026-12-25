@@ -1,4 +1,5 @@
 using FutureShopBackend.Api;
+using FutureShopBackend.Api.Hubs;
 using FutureShopBackend.Api.Middleware;
 using FutureShopBackend.Application.DTO.Common;
 using FutureShopBackend.Domain.Enums;
@@ -146,6 +147,7 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHub<ChatHub>("/hubs/chat");
 
 app.MapGet("/api/health", async (AppDbContext db, CancellationToken ct) =>
 {

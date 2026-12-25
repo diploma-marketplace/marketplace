@@ -50,18 +50,29 @@ namespace FutureShopBackend.Infrastructure
             services.AddScoped<IProductService>(sp => sp.GetRequiredService<CatalogService>());
             services.AddScoped<ICategoryService>(sp => sp.GetRequiredService<CatalogService>());
 
-            // Shopping cart (grouped by seller), wishlist, and order checkout services
+            // Shopping cart (grouped by seller), wishlist, order checkout, and sandbox payment services
             services.AddScoped<CommerceService>();
             services.AddScoped<ICartService>(sp => sp.GetRequiredService<CommerceService>());
             services.AddScoped<IWishlistService>(sp => sp.GetRequiredService<CommerceService>());
             services.AddScoped<IOrderService>(sp => sp.GetRequiredService<CommerceService>());
+            services.AddScoped<IPaymentService, PaymentService>();
 
             // Reviews and automatic product/seller rating recalculation service
             services.AddScoped<IReviewService, ReviewService>();
 
+            // Buyer-seller direct messaging conversations
+            services.AddScoped<IConversationService, ConversationService>();
+
             // User complaints, moderation reports, and private platform administration
             services.AddScoped<IReportService, ReportService>();
             services.AddScoped<IAdminService, AdminService>();
+
+            // User notifications, wishlist price-drop alerting, and transactional email delivery
+            services.AddSingleton<IPriceDropEmailTemplateRenderer, PriceDropEmailTemplateRenderer>();
+            services.AddScoped<IEmailSender, SmtpEmailSender>();
+            services.AddScoped<NotificationService>();
+            services.AddScoped<INotificationService>(sp => sp.GetRequiredService<NotificationService>());
+            services.AddScoped<IPriceDropNotificationService>(sp => sp.GetRequiredService<NotificationService>());
 
             return services;
         }

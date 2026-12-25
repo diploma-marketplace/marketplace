@@ -39,3 +39,22 @@ public enum ThemeMode
     Dark,
     System
 }
+
+/// <summary>
+/// Reporting period for seller revenue analytics.
+/// </summary>
+public enum AnalyticsPeriod
+{
+    Day,
+    Week,
+    Month
+}
+
+/// <summary>
+/// Seller analytics access tier based on role (Basic for User/FOP, Extended for Company/Admin).
+/// </summary>
+public enum SellerAnalyticsTier
+{
+    Basic,
+    Extended
+}

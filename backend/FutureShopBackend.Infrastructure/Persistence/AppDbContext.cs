@@ -14,6 +14,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
     public DbSet<Brand> Brands => Set<Brand>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
+    public DbSet<ProductPriceHistory> ProductPriceHistories => Set<ProductPriceHistory>();
     public DbSet<ProductAttribute> Attributes => Set<ProductAttribute>();
     public DbSet<ProductAttributeValue> ProductAttributeValues => Set<ProductAttributeValue>();
     public DbSet<Cart> Carts => Set<Cart>();
@@ -21,10 +22,15 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
     public DbSet<WishlistItem> Wishlists => Set<WishlistItem>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<Report> Reports => Set<Report>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<PlatformSetting> PlatformSettings => Set<PlatformSetting>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+    public DbSet<Message> Messages => Set<Message>();
+    public DbSet<SellerVerificationRequest> SellerVerificationRequests => Set<SellerVerificationRequest>();
 
     // Converts an Enum value to a lowercase string representation ("pending", "fop", "new", etc.)
     private static ValueConverter<TEnum, string> Lower<TEnum>() where TEnum : struct, Enum
@@ -110,16 +116,23 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             {
                 t.HasCheckConstraint("ck_products_price_positive", "price > 0");
                 t.HasCheckConstraint("ck_products_stock_non_negative", "stock_quantity >= 0");
+                t.HasCheckConstraint("ck_products_views_count_non_negative", "views_count >= 0");
             });
 
             e.Property(p => p.Title).IsRequired().HasMaxLength(300);
+            e.Property(p => p.Sku).HasMaxLength(100);
+            e.HasIndex(p => p.Sku);
             e.Property(p => p.Description).HasColumnType("text");
             e.Property(p => p.Price).HasPrecision(12, 2);
             e.Property(p => p.Condition).HasConversion(Lower<ProductCondition>()).HasMaxLength(20)
                 .HasDefaultValue(ProductCondition.New);
+            e.Property(p => p.Status).HasConversion(Lower<ProductStatus>()).HasMaxLength(30)
+                .HasDefaultValue(ProductStatus.Active)
+                .HasSentinel(ProductStatus.Active);
             e.Property(p => p.IsMarketplace).HasDefaultValue(false);
             e.Property(p => p.Rating).HasPrecision(3, 2).HasDefaultValue(0m);
             e.Property(p => p.ReviewsCount).HasDefaultValue(0);
+            e.Property(p => p.ViewsCount).HasDefaultValue(0L);
             e.Property(p => p.IsDeleted).HasDefaultValue(false);
             e.Property(p => p.CreatedAt).HasDefaultValueSql("now()");
 
@@ -193,6 +206,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             e.ToTable("wishlists");
             e.HasIndex(w => new { w.UserId, w.ProductId }).IsUnique();
             e.Property(w => w.PriceAtAddition).HasPrecision(12, 2).HasDefaultValue(0m);
+            e.Property(w => w.TrackPriceDrop).HasDefaultValue(true).HasSentinel(true);
             e.Property(w => w.CreatedAt).HasDefaultValueSql("now()");
 
             e.HasOne(w => w.User).WithMany(u => u.WishlistItems)
@@ -207,6 +221,9 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             e.ToTable("orders", t => t.HasCheckConstraint("ck_orders_total_price_non_negative", "total_price >= 0"));
             e.Property(o => o.TotalPrice).HasPrecision(12, 2);
             e.Property(o => o.ShippingAddress).IsRequired().HasMaxLength(500);
+            e.Property(o => o.PaymentMethod).HasConversion(Lower<PaymentMethod>()).HasMaxLength(30)
+                .HasDefaultValue(PaymentMethod.TestCard)
+                .HasSentinel(PaymentMethod.TestCard);
             e.Property(o => o.PaymentStatus).HasConversion(Lower<PaymentStatus>()).HasMaxLength(20)
                 .HasDefaultValue(PaymentStatus.Pending);
             e.Property(o => o.OrderStatus).HasConversion(Lower<OrderStatus>()).HasMaxLength(20)
@@ -321,6 +338,133 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
                 EnabledPaymentMethods = "TestCard,CashOnDelivery",
                 UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
             });
+        });
+
+        // ───────── PRODUCT_PRICE_HISTORIES ─────────
+        b.Entity<ProductPriceHistory>(e =>
+        {
+            e.ToTable("product_price_histories");
+            e.Property(h => h.OldPrice).HasPrecision(12, 2);
+            e.Property(h => h.NewPrice).HasPrecision(12, 2);
+            e.Property(h => h.ChangedAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(h => new { h.ProductId, h.ChangedAt });
+
+            e.HasOne(h => h.Product).WithMany(p => p.PriceHistories)
+                .HasForeignKey(h => h.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ───────── NOTIFICATIONS ─────────
+        b.Entity<Notification>(e =>
+        {
+            e.ToTable("notifications");
+            e.Property(n => n.Title).IsRequired().HasMaxLength(200);
+            e.Property(n => n.Message).IsRequired().HasMaxLength(1000);
+            e.Property(n => n.Type).IsRequired().HasMaxLength(50);
+            e.Property(n => n.RelatedEntityType).HasMaxLength(50);
+            e.Property(n => n.EventKey).HasMaxLength(120);
+            e.Property(n => n.IsRead).HasDefaultValue(false);
+            e.Property(n => n.CreatedAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(n => n.UserId);
+            e.HasIndex(n => new { n.UserId, n.IsRead });
+            e.HasIndex(n => new { n.UserId, n.EventKey })
+                .IsUnique()
+                .HasFilter("event_key IS NOT NULL");
+
+            e.HasOne(n => n.User).WithMany()
+                .HasForeignKey(n => n.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ───────── CONVERSATIONS ─────────
+        b.Entity<Conversation>(e =>
+        {
+            e.ToTable("conversations");
+            e.Property(c => c.CreatedAt).HasDefaultValueSql("now()");
+            e.Property(c => c.LastMessageAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(c => new { c.ProductId, c.BuyerId, c.SellerId }).IsUnique();
+            e.HasIndex(c => c.BuyerId);
+            e.HasIndex(c => c.SellerId);
+
+            e.HasOne(c => c.Product).WithMany()
+                .HasForeignKey(c => c.ProductId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(c => c.Buyer).WithMany()
+                .HasForeignKey(c => c.BuyerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(c => c.Seller).WithMany()
+                .HasForeignKey(c => c.SellerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ───────── MESSAGES ─────────
+        b.Entity<Message>(e =>
+        {
+            e.ToTable("messages");
+            e.Property(m => m.Content).IsRequired().HasMaxLength(2000);
+            e.Property(m => m.IsRead).HasDefaultValue(false);
+            e.Property(m => m.CreatedAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(m => new { m.ConversationId, m.CreatedAt });
+            e.HasIndex(m => new { m.ConversationId, m.IsRead });
+
+            e.HasOne(m => m.Conversation).WithMany(c => c.Messages)
+                .HasForeignKey(m => m.ConversationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(m => m.Sender).WithMany()
+                .HasForeignKey(m => m.SenderId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ───────── SELLER VERIFICATION REQUESTS ─────────
+        b.Entity<SellerVerificationRequest>(e =>
+        {
+            e.ToTable("seller_verification_requests");
+            e.Property(v => v.SellerType).HasConversion(Lower<SellerType>()).HasMaxLength(20);
+            e.Property(v => v.LegalEntityName).IsRequired().HasMaxLength(200);
+            e.Property(v => v.TaxIdentificationCode).IsRequired().HasMaxLength(20);
+            e.Property(v => v.LegalAddress).IsRequired().HasMaxLength(300);
+            e.Property(v => v.BankIban).IsRequired().HasMaxLength(34);
+            e.Property(v => v.Status).HasConversion(Lower<VerificationStatus>()).HasMaxLength(20)
+                .HasDefaultValue(VerificationStatus.Pending);
+            e.Property(v => v.ReviewerComment).HasMaxLength(1000);
+            e.Property(v => v.SubmittedAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(v => new { v.UserId, v.SubmittedAt });
+            e.HasIndex(v => v.Status);
+
+            e.HasOne(v => v.User).WithMany(u => u.VerificationRequests)
+                .HasForeignKey(v => v.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(v => v.ReviewedByUser).WithMany()
+                .HasForeignKey(v => v.ReviewedByUserId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // ───────── PAYMENT TRANSACTIONS (SANDBOX ONLY) ─────────
+        b.Entity<PaymentTransaction>(e =>
+        {
+            e.ToTable("payment_transactions", t =>
+            {
+                t.HasCheckConstraint("ck_payment_transactions_amount_positive", "amount > 0");
+                t.HasCheckConstraint("ck_payment_transactions_sandbox_only", "is_sandbox = true");
+            });
+
+            e.Property(p => p.Amount).HasPrecision(12, 2);
+            e.Property(p => p.PaymentMethod).HasConversion(Lower<PaymentMethod>()).HasMaxLength(30)
+                .HasDefaultValue(PaymentMethod.TestCard)
+                .HasSentinel(PaymentMethod.TestCard);
+            e.Property(p => p.Status).HasConversion(Lower<PaymentStatus>()).HasMaxLength(20)
+                .HasDefaultValue(PaymentStatus.Pending)
+                .HasSentinel(PaymentStatus.Pending);
+            e.Property(p => p.IsSandbox).HasDefaultValue(true).HasSentinel(true);
+            e.Property(p => p.SandboxTransactionReference).IsRequired().HasMaxLength(64);
+            e.Property(p => p.SandboxToken).HasMaxLength(128);
+            e.Property(p => p.FailureReason).HasMaxLength(300);
+            e.Property(p => p.CreatedAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(p => p.SandboxTransactionReference).IsUnique();
+            e.HasIndex(p => new { p.OrderId, p.CreatedAt });
+            e.HasIndex(p => new { p.UserId, p.CreatedAt });
+
+            e.HasOne(p => p.Order).WithMany(o => o.PaymentTransactions)
+                .HasForeignKey(p => p.OrderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(p => p.User).WithMany()
+                .HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

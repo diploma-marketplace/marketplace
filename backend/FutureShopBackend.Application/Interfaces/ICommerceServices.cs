@@ -21,7 +21,8 @@ public interface ICartService
 public interface IWishlistService
 {
     Task<PagedResponse<WishlistItemDto>> GetMyWishlistAsync(PaginationQuery query, CancellationToken cancellationToken = default);
-    Task<WishlistItemDto> AddToWishlistAsync(int productId, CancellationToken cancellationToken = default);
+    Task<WishlistItemDto> AddToWishlistAsync(int productId, bool trackPriceDrop = true, CancellationToken cancellationToken = default);
+    Task<WishlistItemDto> UpdateWishlistTrackingAsync(int productId, bool trackPriceDrop, CancellationToken cancellationToken = default);
     Task RemoveFromWishlistAsync(int productId, CancellationToken cancellationToken = default);
 }
 
@@ -45,4 +46,6 @@ public interface IPaymentService
     Task<PaymentDetailsResponse> InitiateTestPaymentAsync(InitiateTestPaymentRequest request, CancellationToken cancellationToken = default);
     Task<PaymentDetailsResponse> ConfirmTestPaymentAsync(int paymentId, ConfirmTestPaymentRequest request, CancellationToken cancellationToken = default);
     Task<PaymentDetailsResponse> GetPaymentByOrderIdAsync(int orderId, CancellationToken cancellationToken = default);
+    Task<OrderPaymentHistoryResponse> GetPaymentHistoryByOrderIdAsync(int orderId, CancellationToken cancellationToken = default);
+    Task<PagedResponse<PaymentDetailsResponse>> GetMyPaymentsAsync(PaginationQuery query, CancellationToken cancellationToken = default);
 }

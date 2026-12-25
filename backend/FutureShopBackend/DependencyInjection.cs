@@ -1,5 +1,7 @@
+using FutureShopBackend.Api.Hubs;
 using FutureShopBackend.Application;
 using FutureShopBackend.Application.DTO.Common;
+using FutureShopBackend.Application.Interfaces;
 using FutureShopBackend.Domain.Enums;
 using FutureShopBackend.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
@@ -17,6 +19,9 @@ public static class DependencyInjection
         services
             .AddApplicationDI()
             .AddInfrastructureDI(configuration);
+
+        services.AddSignalR();
+        services.AddScoped<IChatRealtimeNotifier, SignalRChatRealtimeNotifier>();
 
         services.AddControllers()
             .AddJsonOptions(options =>

@@ -17,7 +17,8 @@ namespace FutureShopBackend.Infrastructure.Services;
 public sealed class CatalogService(
     AppDbContext db,
     ICurrentUserService currentUser,
-    IPhotoUploadService photoUploadService) : IProductService, ICategoryService
+    IPhotoUploadService photoUploadService,
+    IPriceDropNotificationService? priceDropNotificationService = null) : IProductService, ICategoryService
 {
     public const int DefaultUserListingLimit = 20;
     public const int VerifiedFopListingLimit = 200;
@@ -199,6 +200,7 @@ public sealed class CatalogService(
             {
                 p.Id,
                 p.Title,
+                p.Sku,
                 PrimaryImageUrl = p.Images
                     .OrderBy(i => i.SortOrder)
                     .Select(i => i.FilePath)
@@ -227,6 +229,7 @@ public sealed class CatalogService(
         {
             Id = p.Id,
             Title = p.Title,
+            Sku = p.Sku,
             Slug = GenerateSlug(p.Title, p.Id),
             PrimaryImageUrl = p.PrimaryImageUrl,
             PriceUah = p.Price,
@@ -326,6 +329,7 @@ public sealed class CatalogService(
             {
                 p.Id,
                 p.Title,
+                p.Sku,
                 PrimaryImageUrl = p.Images
                     .OrderBy(i => i.SortOrder)
                     .Select(i => i.FilePath)
@@ -354,6 +358,7 @@ public sealed class CatalogService(
         {
             Id = p.Id,
             Title = p.Title,
+            Sku = p.Sku,
             Slug = GenerateSlug(p.Title, p.Id),
             PrimaryImageUrl = p.PrimaryImageUrl,
             PriceUah = p.Price,
@@ -430,6 +435,7 @@ public sealed class CatalogService(
             .Include(p => p.Category)
             .Include(p => p.Seller)
             .Include(p => p.Images)
+            .Include(p => p.PriceHistories)
             .Include(p => p.AttributeValues)
                 .ThenInclude(av => av.Attribute)
             .AsSplitQuery()
@@ -489,9 +495,16 @@ public sealed class CatalogService(
 
     /// <summary>
     /// Retrieves full Product Detail Page (PDP) information including images, dynamic specifications, and seller summary.
+    /// Increments the product's real view counter for external visitors viewing an active listing.
     /// </summary>
-    public async Task<ProductDetailsResponse> GetProductByIdAsync(
+    public Task<ProductDetailsResponse> GetProductByIdAsync(
         int productId,
+        CancellationToken cancellationToken = default)
+        => GetProductByIdInternalAsync(productId, trackView: true, cancellationToken);
+
+    private async Task<ProductDetailsResponse> GetProductByIdInternalAsync(
+        int productId,
+        bool trackView,
         CancellationToken cancellationToken = default)
     {
         var product = await db.Products
@@ -500,6 +513,7 @@ public sealed class CatalogService(
             .Include(p => p.Brand)
             .Include(p => p.Seller)
             .Include(p => p.Images)
+            .Include(p => p.PriceHistories)
             .Include(p => p.AttributeValues)
                 .ThenInclude(av => av.Attribute)
             .AsSplitQuery()
@@ -512,6 +526,12 @@ public sealed class CatalogService(
             throw new NotFoundException($"Product with ID {productId} was not found.");
         }
 
+        // Count real public product views without inflating counts from the seller's own visits or admin moderation.
+        if (trackView && !product.IsDeleted && product.Status == ProductStatus.Active && !isOwnerOrAdmin)
+        {
+            await IncrementProductViewsAsync(product.Id, cancellationToken);
+        }
+
         var sellerReviewsCount = await db.Reviews
             .AsNoTracking()
             .CountAsync(r => r.SellerId == product.SellerId || (r.Product != null && r.Product.SellerId == product.SellerId), cancellationToken);
@@ -519,14 +539,35 @@ public sealed class CatalogService(
         return MapToProductDetails(product, sellerReviewsCount);
     }
 
+    private async Task IncrementProductViewsAsync(int productId, CancellationToken cancellationToken)
+    {
+        if (db.Database.IsRelational())
+        {
+            await db.Products
+                .Where(p => p.Id == productId)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(p => p.ViewsCount, p => p.ViewsCount + 1),
+                    cancellationToken);
+            return;
+        }
+
+        var trackedProduct = await db.Products.FirstOrDefaultAsync(p => p.Id == productId, cancellationToken);
+        if (trackedProduct is not null)
+        {
+            trackedProduct.ViewsCount++;
+            await db.SaveChangesAsync(cancellationToken);
+        }
+    }
+
     /// <summary>
     /// Retrieves lightweight product summary and key specifications for the Quick View modal window.
+    /// Increments the product's real view counter for external visitors viewing an active listing.
     /// </summary>
     public async Task<ProductQuickViewResponse> GetProductQuickViewAsync(
         int productId,
         CancellationToken cancellationToken = default)
     {
-        var details = await GetProductByIdAsync(productId, cancellationToken);
+        var details = await GetProductByIdInternalAsync(productId, trackView: true, cancellationToken);
         var shortDesc = details.Description.Length > 240
             ? $"{details.Description[..240]}..."
             : details.Description;
@@ -535,6 +576,7 @@ public sealed class CatalogService(
         {
             Id = details.Id,
             Title = details.Title,
+            Sku = details.Sku,
             PriceUah = details.PriceUah,
             PreviousPriceUah = details.PreviousPriceUah,
             Condition = details.Condition,
@@ -570,14 +612,25 @@ public sealed class CatalogService(
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException($"Product with ID {productId} was not found.");
 
-        var historicalPrices = await db.OrderItems
+        var cutoffDate = DateTime.UtcNow.AddDays(-periodDays);
+
+        var orderPrices = await db.OrderItems
             .AsNoTracking()
-            .Where(oi => oi.ProductId == productId && oi.Order.CreatedAt >= DateTime.UtcNow.AddDays(-periodDays))
+            .Where(oi => oi.ProductId == productId && oi.Order.CreatedAt >= cutoffDate)
             .OrderBy(oi => oi.Order.CreatedAt)
             .Select(oi => new { Date = DateOnly.FromDateTime(oi.Order.CreatedAt), Price = oi.PriceAtPurchase })
             .ToListAsync(cancellationToken);
 
-        var points = historicalPrices
+        var updatePrices = await db.ProductPriceHistories
+            .AsNoTracking()
+            .Where(h => h.ProductId == productId && h.ChangedAt >= cutoffDate)
+            .OrderBy(h => h.ChangedAt)
+            .Select(h => new { Date = DateOnly.FromDateTime(h.ChangedAt), Price = h.NewPrice })
+            .ToListAsync(cancellationToken);
+
+        var points = orderPrices
+            .Concat(updatePrices)
+            .OrderBy(h => h.Date)
             .GroupBy(h => h.Date)
             .Select(g => new PriceHistoryPointDto
             {
@@ -751,6 +804,7 @@ public sealed class CatalogService(
             CategoryId = request.CategoryId,
             BrandId = request.BrandId,
             Title = request.Title.Trim(),
+            Sku = string.IsNullOrWhiteSpace(request.Sku) ? null : request.Sku.Trim(),
             Description = request.Description.Trim(),
             Price = request.PriceUah,
             StockQuantity = request.StockQuantity,
@@ -797,7 +851,7 @@ public sealed class CatalogService(
                 cancellationToken);
         }
 
-        return await GetProductByIdAsync(product.Id, cancellationToken);
+        return await GetProductByIdInternalAsync(product.Id, trackView: false, cancellationToken);
     }
 
     /// <summary>
@@ -810,6 +864,7 @@ public sealed class CatalogService(
     {
         var product = await db.Products
             .Include(p => p.Images)
+            .Include(p => p.PriceHistories)
             .Include(p => p.AttributeValues)
             .FirstOrDefaultAsync(p => p.Id == productId && !p.IsDeleted, cancellationToken)
             ?? throw new NotFoundException($"Product with ID {productId} was not found.");
@@ -841,11 +896,27 @@ public sealed class CatalogService(
             throw new BadRequestException("A product cannot have more than 10 photos.", "MAX_IMAGE_COUNT_EXCEEDED");
         }
 
+        var oldPrice = product.Price;
+        var newPrice = request.PriceUah;
+        ProductPriceHistory? priceHistoryEntry = null;
+        if (oldPrice != newPrice)
+        {
+            priceHistoryEntry = new ProductPriceHistory
+            {
+                ProductId = product.Id,
+                OldPrice = oldPrice,
+                NewPrice = newPrice,
+                ChangedAt = DateTime.UtcNow
+            };
+            db.ProductPriceHistories.Add(priceHistoryEntry);
+        }
+
         product.Title = request.Title.Trim();
+        product.Sku = string.IsNullOrWhiteSpace(request.Sku) ? null : request.Sku.Trim();
         product.Description = request.Description.Trim();
         product.CategoryId = request.CategoryId;
         product.BrandId = request.BrandId;
-        product.Price = request.PriceUah;
+        product.Price = newPrice;
         product.Condition = request.Condition;
         product.StockQuantity = request.StockQuantity;
 
@@ -891,7 +962,21 @@ public sealed class CatalogService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        return await GetProductByIdAsync(product.Id, cancellationToken);
+
+        // Trigger deduplicated price-drop notifications and emails when the price decreases.
+        if (priceHistoryEntry is not null && newPrice < oldPrice && priceDropNotificationService is not null)
+        {
+            await priceDropNotificationService.NotifyPriceDropAsync(
+                product.Id,
+                product.Title,
+                product.SellerId,
+                oldPrice,
+                newPrice,
+                priceHistoryEntry.Id,
+                cancellationToken);
+        }
+
+        return await GetProductByIdInternalAsync(product.Id, trackView: false, cancellationToken);
     }
 
     /// <summary>
@@ -908,6 +993,8 @@ public sealed class CatalogService(
             ?? throw new NotFoundException($"Product with ID {productId} was not found.");
 
         currentUser.EnsureOwner(product.SellerId);
+
+        product.Status = request.Status;
 
         if (request.Status == ProductStatus.Archived || request.Status == ProductStatus.Hidden)
         {
@@ -969,7 +1056,7 @@ public sealed class CatalogService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        return await GetProductByIdAsync(productId, cancellationToken);
+        return await GetProductByIdInternalAsync(productId, trackView: false, cancellationToken);
     }
 
     /// <summary>
@@ -984,6 +1071,7 @@ public sealed class CatalogService(
         currentUser.EnsureOwner(product.SellerId);
 
         product.IsDeleted = true;
+        product.Status = ProductStatus.Archived;
 
         if (currentUser.IsAdmin)
         {
@@ -1000,7 +1088,8 @@ public sealed class CatalogService(
     }
 
     /// <summary>
-    /// Retrieves engagement statistics for a seller's product listing.
+    /// Retrieves real engagement statistics for a seller's product listing.
+    /// User/FOP accounts receive views and wishlist counts only; Company and Admin accounts also receive sales, revenue, and conversion.
     /// </summary>
     public async Task<ProductStatisticsResponse> GetProductStatisticsAsync(
         int productId,
@@ -1013,22 +1102,68 @@ public sealed class CatalogService(
             {
                 p.Id,
                 p.SellerId,
-                WishlistCount = db.Wishlists.Count(w => w.ProductId == p.Id),
-                SalesCount = db.OrderItems
-                    .Where(oi => oi.ProductId == p.Id && oi.OrderStatus != OrderStatus.Cancelled && oi.OrderStatus != OrderStatus.Returned)
-                    .Sum(oi => (int?)oi.Quantity) ?? 0
+                p.ViewsCount,
+                WishlistCount = db.Wishlists.Count(w => w.ProductId == p.Id)
             })
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException($"Product with ID {productId} was not found.");
 
         currentUser.EnsureOwner(product.SellerId);
 
+        var callerRoleId = currentUser.UserId.HasValue
+            ? await db.Users
+                .AsNoTracking()
+                .Where(u => u.Id == currentUser.UserId.Value)
+                .Select(u => u.RoleId)
+                .FirstOrDefaultAsync(cancellationToken)
+            : 0;
+
+        // Per specification: extended sales/revenue/conversion metrics are available to Company and Admin accounts only.
+        var isExtended = currentUser.IsAdmin || callerRoleId is 1 or 2;
+
+        if (!isExtended)
+        {
+            return new ProductStatisticsResponse
+            {
+                ProductId = product.Id,
+                IsExtendedAnalytics = false,
+                ViewsCount = product.ViewsCount,
+                WishlistAdditionsCount = product.WishlistCount
+            };
+        }
+
+        var validSales = await db.OrderItems
+            .AsNoTracking()
+            .Where(oi => oi.ProductId == product.Id
+                && oi.OrderStatus != OrderStatus.Cancelled
+                && oi.OrderStatus != OrderStatus.Returned
+                && oi.Order.OrderStatus != OrderStatus.Cancelled
+                && oi.Order.OrderStatus != OrderStatus.Returned)
+            .Select(oi => new
+            {
+                oi.OrderId,
+                oi.Quantity,
+                oi.PriceAtPurchase
+            })
+            .ToListAsync(cancellationToken);
+
+        var ordersCount = validSales.Select(s => s.OrderId).Distinct().Count();
+        var unitsSold = validSales.Sum(s => s.Quantity);
+        var revenueUah = validSales.Sum(s => s.PriceAtPurchase * s.Quantity);
+        var conversionRate = product.ViewsCount > 0
+            ? Math.Round((decimal)ordersCount / product.ViewsCount * 100m, 2)
+            : 0m;
+
         return new ProductStatisticsResponse
         {
             ProductId = product.Id,
-            ViewsCount = (product.WishlistCount + product.SalesCount + 1) * 10L,
+            IsExtendedAnalytics = true,
+            ViewsCount = product.ViewsCount,
             WishlistAdditionsCount = product.WishlistCount,
-            CompletedSalesCount = product.SalesCount
+            OrdersCount = ordersCount,
+            CompletedSalesCount = unitsSold,
+            RevenueUah = revenueUah,
+            ConversionRatePercent = conversionRate
         };
     }
 
@@ -1542,9 +1677,15 @@ public sealed class CatalogService(
     {
         Id = p.Id,
         Title = p.Title,
+        Sku = p.Sku,
         Slug = GenerateSlug(p.Title, p.Id),
         PrimaryImageUrl = p.Images.OrderBy(i => i.SortOrder).Select(i => i.FilePath).FirstOrDefault(),
         PriceUah = p.Price,
+        PreviousPriceUah = p.PriceHistories
+            .OrderByDescending(h => h.ChangedAt)
+            .ThenByDescending(h => h.Id)
+            .Select(h => (decimal?)h.OldPrice)
+            .FirstOrDefault(),
         Condition = p.Condition,
         IsMarketplace = p.IsMarketplace || p.Seller.RoleId == 1,
         IsInStock = p.StockQuantity > 0,
@@ -1560,12 +1701,18 @@ public sealed class CatalogService(
     {
         Id = p.Id,
         Title = p.Title,
+        Sku = p.Sku,
         Slug = GenerateSlug(p.Title, p.Id),
         Description = p.Description ?? string.Empty,
         PriceUah = p.Price,
+        PreviousPriceUah = p.PriceHistories
+            .OrderByDescending(h => h.ChangedAt)
+            .ThenByDescending(h => h.Id)
+            .Select(h => (decimal?)h.OldPrice)
+            .FirstOrDefault(),
         Condition = p.Condition,
         IsMarketplace = p.IsMarketplace || p.Seller.RoleId == 1,
-        Status = p.IsDeleted ? ProductStatus.Archived : ProductStatus.Active,
+        Status = p.IsDeleted && p.Status == ProductStatus.Active ? ProductStatus.Archived : p.Status,
         StockQuantity = p.StockQuantity,
         Rating = (double)p.Rating,
         ReviewsCount = p.ReviewsCount,

@@ -37,6 +37,7 @@ public class WishlistController(IWishlistService wishlistService) : ControllerBa
     /// Adds a product to the authenticated user's wishlist and records its current price for future price-drop tracking.
     /// </summary>
     /// <param name="productId">Product identifier.</param>
+    /// <param name="trackPriceDrop">Whether to subscribe to price-drop notifications for this product (default true).</param>
     /// <param name="cancellationToken">Request cancellation token.</param>
     [HttpPost("{productId:int}")]
     [ProducesResponseType(typeof(WishlistItemDto), StatusCodes.Status201Created)]
@@ -45,10 +46,31 @@ public class WishlistController(IWishlistService wishlistService) : ControllerBa
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<WishlistItemDto>> AddToWishlist(
         int productId,
+        [FromQuery] bool trackPriceDrop = true,
+        CancellationToken cancellationToken = default)
+    {
+        var item = await wishlistService.AddToWishlistAsync(productId, trackPriceDrop, cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, item);
+    }
+
+    /// <summary>
+    /// Enables or disables price-drop notifications for a product saved in the authenticated user's wishlist.
+    /// </summary>
+    /// <param name="productId">Product identifier.</param>
+    /// <param name="request">Tracking preference update.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    [HttpPatch("{productId:int}/tracking")]
+    [ProducesResponseType(typeof(WishlistItemDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<WishlistItemDto>> UpdateWishlistTracking(
+        int productId,
+        [FromBody] UpdateWishlistTrackingRequest request,
         CancellationToken cancellationToken)
     {
-        var item = await wishlistService.AddToWishlistAsync(productId, cancellationToken);
-        return StatusCode(StatusCodes.Status201Created, item);
+        var item = await wishlistService.UpdateWishlistTrackingAsync(productId, request.TrackPriceDrop, cancellationToken);
+        return Ok(item);
     }
 
     /// <summary>
