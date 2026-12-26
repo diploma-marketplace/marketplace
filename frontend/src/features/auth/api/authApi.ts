@@ -41,5 +41,5 @@ export const authApi = {
     request<AuthSession>('/auth/register', { method: 'POST', body }),
   logout: () => request<{ message: string }>('/auth/logout', { method: 'POST' }),
   me: (signal?: AbortSignal) => request<AuthSession>('/auth/me', { signal }),
-  delete: () => request<{message: string}>('/auth/delete', {method: 'DELETE'}),
+  delete: () => request<{message: string}>('/users/me', {method: 'DELETE'}),
 };
