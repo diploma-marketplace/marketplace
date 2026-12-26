@@ -65,30 +65,15 @@ const SELLER_FROM_API: Record<string, SellerType> = {
   ThirdParty: 'fop',
 };
 
-let categoryIds: Promise<Map<string, number>> | null = null;
-
-function loadCategoryIds(): Promise<Map<string, number>> {
-  categoryIds ??= http<CategoryNode[]>('/categories')
-      .then((tree) => {
-        const map = new Map<string, number>();
-        const walk = (nodes: CategoryNode[]) =>
-            nodes.forEach((n) => {
-              map.set(n.slug, n.id);
-              walk(n.children);
-            });
-        walk(tree);
-        return map;
-      })
-      .catch((error: unknown) => {
-        categoryIds = null;
-        throw error;
-      });
-  return categoryIds;
-}
-
 async function resolveCategoryId(slug?: string): Promise<number | undefined> {
   if (!slug) return undefined;
-  return (await loadCategoryIds()).get(slug);
+  const find = (nodes: CategoryNode[]): number | undefined => {
+    for (const node of nodes) {
+      const id = node.slug === slug ? node.id : find(node.children);
+      if (id !== undefined) return id;
+    }
+  };
+  return find(await http<CategoryNode[]>('/categories'));
 }
 
 function toApiParams(q: ProductQuery, categoryId?: number): URLSearchParams {
