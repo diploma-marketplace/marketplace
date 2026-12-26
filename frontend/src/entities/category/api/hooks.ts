@@ -1,6 +1,6 @@
 import {useQuery} from "@tanstack/react-query";
 import {fetchCategories} from "./categoryApi.ts";
-import {fetchCategoryAttributes} from "@/features/admin-products/api/catalogRefsApi.ts";
+import {fetchCategoryAttributes} from "@/entities/category/api/categoryAttributesApi.ts";
 
 export function useCategories() {
     return useQuery({
