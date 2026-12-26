@@ -29,8 +29,6 @@ function toApiParams(q: UsersQuery): URLSearchParams {
     if (q.status) u.set('status', q.status);
     u.set('page', String(q.page));
     u.set('pageSize', String(q.pageSize));
-    u.set('role', String(q.role));
-    u.set('status', String(q.status));
     return u;
 }
 

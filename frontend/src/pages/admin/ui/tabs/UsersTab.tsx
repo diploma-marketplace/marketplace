@@ -1,5 +1,5 @@
 import styles from './Tabs.module.css'
-import {Badge, Button, Select, Table, type TableColumn, TableFooter, TextField} from "@/shared/ui";
+import {Badge, Button, ErrorState, Select, Table, type TableColumn, TableFooter, TextField} from "@/shared/ui";
 import {useMemo, useState} from "react";
 import {useDebouncedValue} from "@/shared/lib";
 import {type AccountStatus, type AdminUser, type UserRole, type UsersQuery, useUsers} from "@/entities/users";
@@ -29,7 +29,7 @@ export function UsersTab() {
         pageSize: 6,
     }
 
-    const {isPending, data} = useUsers(query);
+    const {isPending, data, isError, refetch} = useUsers(query);
 
     const editingUser = useMemo(
         () => (editingId === null ? null : data?.items.find((u) => u.id === editingId) ?? null),
@@ -150,7 +150,7 @@ export function UsersTab() {
                         label="Status"
                         id="status"
                         placeholder="Status: All"
-                        value={status}
+                        value={status ?? ""}
                         onChange={(e) => handleStatus(e.target.value)}
                         options={[
                             { value: "PendingContactVerification", label: "Pending Verification" },
@@ -166,8 +166,9 @@ export function UsersTab() {
                 </div>
             </div>
             <div className={styles.table}>
+                {isError && <ErrorState message="Failed to load products." onRetry={() => refetch()} />}
                 <Table
-                    caption="Products"
+                    caption="Users"
                     columns={columns}
                     rows={data?.items ?? []}
                     getRowKey={(row) => row.id}
