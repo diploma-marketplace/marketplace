@@ -16,6 +16,7 @@ import {useState} from "react";
 import {useDebouncedValue} from "@/shared/lib";
 import {type Category, useCategories} from "@/entities/category";
 import {EditProductDrawer, ProductDrawer, DeleteProductDialog} from "@/features/admin-products";
+import {flattenCategories} from "@/features/admin-categories/model/formValues.ts";
 
 export function ProductsTab() {
     const [search, setSearch] = useState("");
@@ -42,6 +43,8 @@ export function ProductsTab() {
     const analytics = useAdminAnalytics()
     const products = useProducts(query)
     const categories = useCategories()
+
+    const flattened = categories.data ? flattenCategories(categories.data) : []
 
     const isAnalyticsLoading = analytics.isPending || (analytics.isError && analytics.isFetching);
     const showAnalyticsError = analytics.isError && !analytics.isFetching;
@@ -92,7 +95,7 @@ export function ProductsTab() {
             cell: (row) => (
                 <div className={styles.flexCell}>
                     {row.imageUrl && (
-                        <img src={row.imageUrl} className={styles.fixedImage}/>
+                        <img src={row.imageUrl} className={styles.fixedImage} alt={row.title}/>
                     )}
                     <strong>{row.title}</strong>
                 </div>
@@ -149,17 +152,15 @@ export function ProductsTab() {
             )}
             {showAnalyticsError && <ErrorState message="Failed to load data." onRetry={() => analytics.refetch()} />}
 
-            {analytics.data && (
-                <div className={styles.glance}>
-                    <div>
-                        <h2 className={styles.title}>Products</h2>
-                        <p className={styles.subtitle}>Manage {analytics.data.totalActiveProductsCount} marketplace and seller listings.</p>
-                    </div>
-                    <div>
-                        <Button variant="primary" className={styles.glanceBtn} onClick={() => setIsDrawerOpen(true)}>+ Add marketplace product</Button>
-                    </div>
+            <div className={styles.glance}>
+                <div>
+                    <h2 className={styles.title}>Products</h2>
+                    {analytics.data && <p className={styles.subtitle}>Manage {analytics.data.totalActiveProductsCount} marketplace and seller listings.</p>}
                 </div>
-            )}
+                <div>
+                    <Button variant="primary" className={styles.glanceBtn} onClick={() => setIsDrawerOpen(true)}>+ Add marketplace product</Button>
+                </div>
+            </div>
 
             <div className={styles.sorting}>
                 <div className={styles.search}>
@@ -189,9 +190,9 @@ export function ProductsTab() {
                         label="Category"
                         id="categories"
                         placeholder="Category: All"
-                        value={category}
+                        value={category ?? ""}
                         onChange={(e) => handleCategory(e.target.value)}
-                        options={categories.data?.map((c) =>
+                        options={flattened.map((c) =>
                             ({label: c.name, value: c.slug})
                         ) ?? []}
                     />
@@ -201,6 +202,7 @@ export function ProductsTab() {
                 </div>
             </div>
             <div className={styles.table}>
+                {products.isError && <ErrorState message="Failed to load products." onRetry={() => products.refetch()} />}
                 <Table
                     caption="Products"
                     columns={columns}
