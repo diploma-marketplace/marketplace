@@ -1,5 +1,5 @@
 import styles from "@/pages/admin/ui/tabs/Tabs.module.css";
-import {Badge, Button, Table, type TableColumn, TableFooter, TextField} from "@/shared/ui";
+import {Badge, Button, ErrorState, Table, type TableColumn, TableFooter, TextField} from "@/shared/ui";
 import {type Brand, useBrands} from "@/entities/brand";
 import {useMemo, useState} from "react";
 import {useDebouncedValue} from "@/shared/lib";
@@ -30,7 +30,7 @@ export function BrandsSubTab() {
         );
     }, [allBrands, debouncedSearch]);
 
-    const pageCount = Math.max(1, Math.ceil(allBrands.length / PAGE_SIZE));
+    const pageCount = Math.max(1, Math.ceil(filteredBrands.length / PAGE_SIZE));
     const currentPage = Math.min(page, pageCount);
 
     const pageRows = useMemo(
@@ -105,6 +105,7 @@ export function BrandsSubTab() {
                 </div>
             </div>
             <div className={styles.table}>
+                {brands.isError && <ErrorState message="Failed to load products." onRetry={() => brands.refetch()} />}
                 <Table
                     caption="Brands"
                     columns={columns}
