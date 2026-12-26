@@ -1,0 +1,75 @@
+.dialog {
+    width: min(520px, 100%);
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0 0 0 auto;
+    padding: 0;
+    border: none;
+    background: var(--color-product-bg);
+    color: var(--color-text);
+    box-shadow: -8px 0 32px rgba(0, 0, 0, 0.25);
+}
+
+.dialog::backdrop {
+    background: var(--color-overlay);
+}
+
+.panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-5);
+}
+
+.title {
+    margin: 0;
+    font-size: 1.5rem;
+}
+
+.close {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--color-text-muted);
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.close:hover {
+    color: var(--color-text);
+}
+
+.close:focus-visible {
+    outline: 2px solid var(--color-button);
+    outline-offset: 2px;
+}
+
+.body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 var(--space-5) var(--space-5);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .dialog[open] {
+        animation: slide-in 0.2s ease-out;
+    }
+}
+
+@keyframes slide-in {
+    from {
+        transform: translateX(100%);
+    }
+}

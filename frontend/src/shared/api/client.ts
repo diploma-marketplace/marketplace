@@ -58,6 +58,7 @@ export async function request<T>(
   { method = 'GET', body, signal }: RequestOptions = {},
 ): Promise<T> {
   const hasBody = body !== undefined;
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
 
   let response: Response;
   try {
@@ -67,9 +68,9 @@ export async function request<T>(
       signal,
       headers: {
         Accept: 'application/json',
-        ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
+        ...(hasBody && !isForm ? { 'Content-Type': 'application/json' } : {}),
       },
-      body: hasBody ? JSON.stringify(body) : undefined,
+      body: hasBody ? (isForm? (body as FormData) : JSON.stringify(body)) : undefined,
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;

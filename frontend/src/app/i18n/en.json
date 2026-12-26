@@ -61,5 +61,10 @@
     "tryOtherFilters": "Try other filters",
     "nothingFoundFor": "Nothing found for: {{q}}",
     "clearSearch": "Clear search"
+  },
+  "admin": {
+    "table": {
+      "showing": "Showing {{from}}-{{to}} of {{total}}"
+    }
   }
 }

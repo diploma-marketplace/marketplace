@@ -1,0 +1,41 @@
+.form { display: block; }
+
+.fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+
+.form label {
+    padding: 0;
+    color: var(--color-text-muted);
+    font-weight: 400;
+}
+
+.form input,
+.form select {
+    padding-block: var(--space-3);
+    border-radius: var(--radius-full);
+}
+
+.formError {
+    margin: 0;
+    color: var(--color-error);
+}
+
+.actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--space-4);
+    margin-top: var(--space-2);
+}
+
+.actions button[type="submit"] {
+    padding: var(--space-3) var(--space-6);
+    border-radius: var(--radius-full);
+}

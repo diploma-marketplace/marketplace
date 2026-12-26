@@ -18,6 +18,33 @@ export interface Product {
   imageUrl?: string;
 }
 
+export interface ProductDetails {
+  id: number;
+  title: string;
+  description: string;
+  categoryId: number;
+  brandId?: number;
+  price: number;
+  condition: Condition;
+  stockQuantity: number;
+  imageUrls: string[];
+  specifications: { attributeId: number; value: string }[];
+  tags: string[];
+}
+
+export interface ProductInput {
+  title: string;
+  description: string;
+  categoryId: number;
+  price: number;
+  condition: Condition;
+  stockQuantity: number;
+  imageUrls: string[];
+  brandId?: number;
+  specifications: { attributeId: number; value: string }[];
+  tags: string[];
+}
+
 export interface ProductQuery {
   q: string;
   category?: string;

@@ -1,0 +1,31 @@
+.category{
+    color: var(--color-text-muted);
+    display: flex;
+    justify-content: left;
+    width: 100%;
+    padding: var(--space-1) var(--space-4);
+}
+
+li:has(> .node)::marker{
+    color: var(--color-text-muted);
+}
+
+.category:active{
+    background-color: var(--color-bg);
+}
+
+.category[aria-current='true'] {
+    background-color: var(--color-bg);
+    border-radius: var(--radius-md);
+    transition: background-color 0.2s ease;
+}
+
+.children{
+    padding-left: var(--space-4);
+    list-style: none;
+}
+
+.node{
+    display: flex;
+    flex-direction: row;
+}

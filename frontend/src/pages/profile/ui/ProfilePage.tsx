@@ -27,7 +27,6 @@ export function ProfilePage() {
 
   if (!session) return <ForbiddenPage />;
 
-  // TODO: adjust role rules to the technical task.
   const isBuyer = session.role === 'User';
   const canSell = session.role === 'User' || session.role === 'Company';
 

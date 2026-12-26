@@ -1,0 +1,127 @@
+.form {
+    min-width: 0;
+}
+
+.fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.form label {
+    color: var(--color-text-muted);
+    font-weight: 400;
+}
+
+.form .pill {
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-big);
+}
+
+.form .area {
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-md);
+    min-height: 104px;
+}
+
+.form input::placeholder,
+.form textarea::placeholder {
+    opacity: 0.6;
+}
+
+.publisher {
+    margin: 0;
+    color: var(--color-text-muted);
+}
+
+.row2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-3);
+}
+
+.row3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--space-3);
+}
+
+.specs {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    margin-top: var(--space-2);
+}
+
+.specsHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.sectionTitle {
+    margin: 0;
+    font-size: 1.25rem;
+}
+
+.specGrid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-3);
+}
+
+.specGrid > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+}
+
+.muted {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 0.9rem;
+}
+
+.formError {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-error);
+    border-radius: var(--radius-md);
+    color: var(--color-error);
+}
+
+.actions {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) 0 0;
+    background: var(--color-product-bg);
+}
+
+.form .publish {
+    padding: var(--space-3) var(--space-5);
+    border-radius: var(--radius-full);
+    font-weight: 600;
+}
+
+@media (max-width: 520px) {
+    .row2,
+    .row3,
+    .specGrid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.warning {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-button);
+    border-radius: var(--radius-md);
+    color: var(--color-text);
+    font-size: 0.9rem;
+}

@@ -15,4 +15,5 @@ export const mockProducts: Product[] = Array.from({ length: 40 }, (_, i) => ({
   stockQuantity: 10,
   createdAt: '2026-01-01T00:00:00Z',
   rating: 4 + (i % 2) * 0.5,
+  tags: ["Tech", "Old"]
 }));

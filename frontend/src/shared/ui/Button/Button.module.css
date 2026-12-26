@@ -26,6 +26,12 @@
   border-color: transparent;
 }
 
+.danger {
+  background: transparent;
+  color: var(--color-error);
+  border-color: var(--color-error);
+}
+
 .ghost:hover {
   text-decoration: underline;
 }
