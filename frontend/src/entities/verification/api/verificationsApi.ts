@@ -1,4 +1,6 @@
 import { INITIAL_MOCK_VERIFICATIONS } from './verificationsMock';
+import {USE_MOCKS} from "@/shared/config/env.ts";
+import {request} from "@/shared/api";
 
 export type VerificationType = 'fop' | 'company';
 export type VerificationStatus = 'pending' | 'approved' | 'rejected';
@@ -43,11 +45,6 @@ export interface ReviewVerificationPayload {
   decision: Extract<VerificationStatus, 'approved' | 'rejected'>;
   reviewerComment?: string;
 }
-
-const API_BASE_URL =
-  (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') || '';
-const FORCE_MOCK = import.meta.env.VITE_USE_MOCK_VERIFICATIONS === 'true' || true;
-const ALLOW_FALLBACK_MOCK = import.meta.env.VITE_USE_MOCK_VERIFICATIONS !== 'false';
 
 let memoryMocks: VerificationItem[] = [...INITIAL_MOCK_VERIFICATIONS];
 
@@ -101,29 +98,29 @@ function paginate(
   };
 }
 
-function buildQuery(filter?: VerificationsFilter): string {
-  if (!filter) return '';
-  const params = new URLSearchParams();
-
-  if (filter.search?.trim()) params.set('search', filter.search.trim());
-  if (filter.type && filter.type !== 'all') params.set('type', filter.type);
-  if (filter.status && filter.status !== 'all') params.set('status', filter.status);
-  if (filter.page) params.set('page', String(filter.page));
-  if (filter.pageSize) params.set('pageSize', String(filter.pageSize));
-
-  const qs = params.toString();
-  return qs ? `?${qs}` : '';
+interface VerificationDto {
+  verificationId: number;
+  userId: number;
+  legalEntityName: string;
+  taxIdentificationCode: string;
+  legalAddress: string;
+  status: 'Pending' | 'Approved' | 'Rejected';
+  reviewerComment: string | null;
+  submittedAt: string;
 }
 
-async function parseError(res: Response): Promise<string> {
-  try {
-    const data = await res.json();
-    if (typeof data?.message === 'string' && data.message) return data.message;
-    if (typeof data?.title === 'string' && data.title) return data.title;
-  } catch {
-    // ignore non-JSON body
-  }
-  return `HTTP ${res.status}`;
+function toItem(dto: VerificationDto): VerificationItem {
+  return {
+    id: dto.verificationId,
+    applicationCode: `VR-${dto.verificationId}`,
+    applicant: dto.legalEntityName,
+    type: dto.taxIdentificationCode.length === 10 ? 'fop' : 'company',
+    taxCode: dto.taxIdentificationCode,
+    address: dto.legalAddress,
+    submittedAt: dto.submittedAt,
+    status: dto.status.toLowerCase() as VerificationStatus,
+    reviewerComment: dto.reviewerComment,
+  };
 }
 
 function updateMockVerification(payload: ReviewVerificationPayload): VerificationItem {
@@ -149,46 +146,20 @@ function updateMockVerification(payload: ReviewVerificationPayload): Verificatio
 
 export const verificationsApi = {
   async getVerifications(filter?: VerificationsFilter): Promise<VerificationsResponse> {
-    if (FORCE_MOCK) {
+    if (USE_MOCKS) {
       const filtered = applyFilters(memoryMocks, filter);
       return { ...paginate(filtered, filter), isMock: true };
     }
 
-    try {
-      const res = await fetch(
-        `${API_BASE_URL}/api/admin/verifications${buildQuery(filter)}`,
-        {
-          method: 'GET',
-          credentials: 'include',
-          headers: { Accept: 'application/json' },
-        }
-      );
-
-      if (!res.ok) {
-        throw new Error(await parseError(res));
-      }
-
-      const data = await res.json();
-      const rawList: VerificationItem[] = Array.isArray(data)
-        ? data
-        : Array.isArray(data?.items)
-          ? data.items
-          : [];
-      const filtered = applyFilters(rawList, filter);
-      const paged = paginate(filtered, filter);
-
-      return {
-        items: paged.items,
-        totalCount: typeof data?.totalCount === 'number' ? data.totalCount : paged.totalCount,
-        isMock: false,
-      };
-    } catch (err) {
-      if (ALLOW_FALLBACK_MOCK) {
-        const filtered = applyFilters(memoryMocks, filter);
-        return { ...paginate(filtered, filter), isMock: true };
-      }
-      throw err;
-    }
+    const status =
+        filter?.status && filter.status !== 'all'
+            ? `&status=${filter.status[0].toUpperCase()}${filter.status.slice(1)}`
+            : '';
+    const data = await request<{ items: VerificationDto[] }>(
+        `/admin/verifications?pageSize=100${status}`,
+    );
+    const filtered = applyFilters(data.items.map(toItem), filter);
+    return { ...paginate(filtered, filter), isMock: false };
   },
 
   async getVerificationsSummary(): Promise<VerificationsSummary> {
@@ -203,34 +174,20 @@ export const verificationsApi = {
   },
 
   async reviewVerification(payload: ReviewVerificationPayload): Promise<VerificationItem> {
-    if (FORCE_MOCK) {
+    if (USE_MOCKS) {
       return updateMockVerification(payload);
     }
 
-    try {
-      const res = await fetch(
-        `${API_BASE_URL}/api/admin/verifications/${payload.verificationId}/review`,
+    const dto = await request<VerificationDto>(
+        `/admin/verifications/${payload.verificationId}`,
         {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
+          method: 'PATCH',
+          body: {
+            status: payload.decision === 'approved' ? 'Approved' : 'Rejected',
+            reviewerComment: payload.reviewerComment,
           },
-          body: JSON.stringify(payload),
-        }
-      );
-
-      if (!res.ok) {
-        throw new Error(await parseError(res));
-      }
-
-      return res.json();
-    } catch (err) {
-      if (ALLOW_FALLBACK_MOCK) {
-        return updateMockVerification(payload);
-      }
-      throw err;
-    }
+        },
+    );
+    return toItem(dto);
   },
 };
