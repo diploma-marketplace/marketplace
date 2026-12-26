@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useState, type ChangeEvent } from 'react';
 import {
   Badge,
   Button,
@@ -53,6 +53,7 @@ export function VerificationsTab() {
   const [errorMessage, setErrorMessage] = useState<string>('Failed to load verifications.');
   const [actionError, setActionError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const [pendingCount, setPendingCount] = useState(0);
 
   const [search, setSearch] = useState<string>('');
   const debouncedSearch = useDebouncedValue(search);
@@ -115,6 +116,7 @@ export function VerificationsTab() {
 
     try {
       const response = await fetchPage();
+      if (response.items.length === 0 && page > 1) setPage(page - 1);
       setItems(response.items);
       setTotalCount(response.totalCount ?? response.items.length);
     } catch (e) {
@@ -125,12 +127,20 @@ export function VerificationsTab() {
     } finally {
       setIsLoading(false);
     }
-  }, [fetchPage]);
+  }, [fetchPage, page]);
 
-  const pendingCount = useMemo(
-    () => items.filter((item) => item.status === 'pending').length,
-    [items]
-  );
+  useEffect(() => {
+    let cancelled = false;
+    verificationsApi
+        .getVerificationsSummary()
+        .then((summary) => {
+          if (!cancelled) setPendingCount(summary.pending);
+        })
+        .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [items]);
 
   const openReviewModal = (item: VerificationItem) => {
     setActionError(null);
