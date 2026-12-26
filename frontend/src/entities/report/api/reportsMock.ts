@@ -3,7 +3,7 @@ import type { ReportItem } from '../model/types';
 export const INITIAL_MOCK_REPORTS: ReportItem[] = [
   {
     id: 101,
-    status: 'pending',
+    status: 'Pending',
     reason: 'fraud',
     description: 'Seller asks for prepayment outside the platform and sends a fake tracking number.',
     createdAt: '2026-12-12T18:20:00Z',
@@ -18,11 +18,11 @@ export const INITIAL_MOCK_REPORTS: ReportItem[] = [
       title: 'Apple iPhone 16 Pro Max 256GB — below market price',
       url: '/products/502',
     },
-    moderatorNote: null,
+    moderatorNote: "Nah.",
   },
   {
     id: 102,
-    status: 'in_review',
+    status: 'InReview',
     reason: 'offensive_content',
     description: 'Profanity and insults in a product review.',
     createdAt: '2026-12-12T14:05:00Z',
@@ -42,7 +42,7 @@ export const INITIAL_MOCK_REPORTS: ReportItem[] = [
   },
   {
     id: 103,
-    status: 'pending',
+    status: 'Pending',
     reason: 'prohibited_item',
     description: 'Listing contains restricted items.',
     createdAt: '2026-12-11T21:40:00Z',
@@ -57,11 +57,11 @@ export const INITIAL_MOCK_REPORTS: ReportItem[] = [
       title: 'Special equipment set #615',
       url: '/products/615',
     },
-    moderatorNote: null,
+    moderatorNote: "Nothing.",
   },
   {
     id: 104,
-    status: 'resolved',
+    status: 'Resolved',
     reason: 'wrong_info',
     description: 'Incorrect specifications and package contents.',
     createdAt: '2026-12-10T11:15:00Z',
@@ -81,7 +81,7 @@ export const INITIAL_MOCK_REPORTS: ReportItem[] = [
   },
   {
     id: 105,
-    status: 'dismissed',
+    status: 'Dismissed',
     reason: 'spam',
     description: 'Duplicate report from the same account without grounds.',
     createdAt: '2026-12-09T09:50:00Z',

@@ -39,10 +39,10 @@ const INITIAL_VERIFICATIONS_SUMMARY: VerificationsSummary = {
 };
 
 const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
-  pending: 'Pending',
-  in_review: 'In review',
-  resolved: 'Resolved',
-  dismissed: 'Dismissed',
+  Pending: 'Pending',
+  InReview: 'In review',
+  Resolved: 'Resolved',
+  Dismissed: 'Dismissed',
 };
 
 const REPORT_REASON_LABELS: Record<ReportReason, string> = {
@@ -81,6 +81,7 @@ export function OverviewTab({ onSelectTab }: OverviewTabProps) {
 
   const [reportsSummary, setReportsSummary] = useState<ReportsSummary>(INITIAL_REPORTS_SUMMARY);
   const [recentReports, setRecentReports] = useState<ReportItem[]>([]);
+  const [listsFailed, setListsFailed] = useState(false);
 
   const [verificationsSummary, setVerificationsSummary] = useState<VerificationsSummary>(
       INITIAL_VERIFICATIONS_SUMMARY
@@ -109,26 +110,22 @@ export function OverviewTab({ onSelectTab }: OverviewTabProps) {
   useEffect(() => {
     let cancelled = false;
 
-    Promise.all([
+    Promise.allSettled([
       reportsApi.getReportsSummary(),
-      reportsApi.getReports({ status: 'pending' }),
+      reportsApi.getReports({ status: 'Pending' }),
       verificationsApi.getVerificationsSummary(),
       verificationsApi.getVerifications({ status: 'pending' }),
-    ])
-        .then(([repSummary, pendingReports, verSummary, pendingVerifications]) => {
-          if (cancelled) return;
-          setReportsSummary(repSummary);
-          setRecentReports(pendingReports.items.slice(0, 5));
-          setVerificationsSummary(verSummary);
-          setRecentVerifications(pendingVerifications.items.slice(0, 5));
-        })
-        .catch(() => {
-          if (cancelled) return;
-          setReportsSummary(INITIAL_REPORTS_SUMMARY);
-          setRecentReports([]);
-          setVerificationsSummary(INITIAL_VERIFICATIONS_SUMMARY);
-          setRecentVerifications([]);
-        });
+    ]).then((results) => {
+        if (cancelled) return;
+        const [repSummary, pendingReports, verSummary, pendingVerifications] = results;
+
+        if (repSummary.status === 'fulfilled') setReportsSummary(repSummary.value);
+        if (pendingReports.status === 'fulfilled') setRecentReports(pendingReports.value.items.slice(0, 5));
+        if (verSummary.status === 'fulfilled') setVerificationsSummary(verSummary.value);
+        if (pendingVerifications.status === 'fulfilled') setRecentVerifications(pendingVerifications.value.items.slice(0, 5));
+
+        setListsFailed(results.some((r) => r.status === 'rejected'));
+    });
 
     return () => {
       cancelled = true;
@@ -140,7 +137,7 @@ export function OverviewTab({ onSelectTab }: OverviewTabProps) {
           recentReports.map((report) => ({
             id: report.id,
             title: report.target.title,
-            meta: `${REPORT_REASON_LABELS[report.reason]} • ${REPORT_STATUS_LABELS[report.status]}`,
+            meta: `${REPORT_REASON_LABELS[report.reason] ?? report.reason} • ${REPORT_STATUS_LABELS[report.status]}`,
           })),
       [recentReports]
   );
@@ -225,6 +222,7 @@ export function OverviewTab({ onSelectTab }: OverviewTabProps) {
               />
             </div>
         )}
+          {listsFailed && <ErrorState message="Some reports or verifications couldn't be loaded." />}
 
         <div className={styles.lists}>
           <RecentList

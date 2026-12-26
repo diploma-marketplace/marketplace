@@ -26,10 +26,10 @@ import styles from "./ReportsTab.module.css";
 const PAGE_SIZE = 6;
 
 const STATUS_LABELS: Record<ReportStatus, string> = {
-  pending: "Pending",
-  in_review: "In review",
-  resolved: "Resolved",
-  dismissed: "Dismissed",
+  Pending: "Pending",
+  InReview: "In review",
+  Resolved: "Resolved",
+  Dismissed: "Dismissed",
 };
 
 const TARGET_TYPE_LABELS: Record<ReportTargetType, string> = {
@@ -66,6 +66,7 @@ export function ReportsTab() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isError, setIsError] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>("Failed to load reports.");
+  const [actionError, setActionError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [isMock, setIsMock] = useState<boolean>(true);
 
@@ -164,32 +165,33 @@ export function ReportsTab() {
   };
 
   const openDetails = (item: ReportItem) => {
+    setActionError(null);
     setSelectedReport(item);
-    setModeratorNote(item.moderatorNote ?? "");
+    setModeratorNote(item.moderatorNote);
     setTargetAction("none");
   };
 
   const handleDecision = async (
-      status: Extract<ReportStatus, "resolved" | "dismissed" | "in_review">
+      status: ResolveReportPayload["status"]
   ) => {
     if (!selectedReport || submitting) return;
     setSubmitting(true);
     setIsError(false);
+    setActionError(null);
 
     try {
       const res = await reportsApi.resolveReport({
         reportId: selectedReport.id,
         status,
         moderatorNote: moderatorNote.trim() || undefined,
-        action: status === "resolved" ? targetAction : "none",
+        action: status === "Resolved" ? targetAction : "none",
       });
 
       setAllReports((prev) => prev.map((r) => (r.id === res.item.id ? res.item : r)));
       setSelectedReport(res.item);
       setIsMock(res.isMock);
     } catch (e) {
-      setIsError(true);
-      setErrorMessage(e instanceof Error ? e.message : "Failed to update report.");
+      setActionError(e instanceof Error ? e.message : "Failed to update report.");
     } finally {
       setSubmitting(false);
     }
@@ -235,7 +237,7 @@ export function ReportsTab() {
     {
       key: "reason",
       header: "Reason",
-      cell: (row) => REASON_LABELS[row.reason],
+      cell: (row) => REASON_LABELS[row.reason] ?? row.reason,
     },
     {
       key: "reporter",
@@ -310,10 +312,10 @@ export function ReportsTab() {
                 value={statusFilter === "all" ? "" : statusFilter}
                 onChange={(e: ChangeEvent<HTMLSelectElement>) => handleStatusChange(e.target.value)}
                 options={[
-                  { value: "pending", label: "Pending" },
-                  { value: "in_review", label: "In review" },
-                  { value: "resolved", label: "Resolved" },
-                  { value: "dismissed", label: "Dismissed" },
+                  { value: "Pending", label: "Pending" },
+                  { value: "InReview", label: "In review" },
+                  { value: "Resolved", label: "Resolved" },
+                  { value: "Dismissed", label: "Dismissed" },
                 ]}
             />
           </div>
@@ -414,7 +416,7 @@ export function ReportsTab() {
 
                 <div className={styles.detailBlock}>
                   <div className={styles.detailLabel}>Reason & description</div>
-                  <div className={styles.detailValue}>{REASON_LABELS[selectedReport.reason]}</div>
+                  <div className={styles.detailValue}>{REASON_LABELS[selectedReport.reason] ?? selectedReport.reason}</div>
                   <p className={styles.detailText}>
                     {selectedReport.description || "No description provided"}
                   </p>
@@ -433,7 +435,7 @@ export function ReportsTab() {
                   </div>
                 </div>
 
-                <div className={styles.detailBlock}>
+                {/*<div className={styles.detailBlock}>
                   <Select
                       label="Target action when resolving"
                       id="report-target-action"
@@ -447,7 +449,7 @@ export function ReportsTab() {
                         { value: "block_user", label: "Block associated account" },
                       ]}
                   />
-                </div>
+                </div>*/}
 
                 <div className={styles.detailBlock}>
                   <Textarea
@@ -458,25 +460,27 @@ export function ReportsTab() {
                   />
                 </div>
 
+                {actionError && <ErrorState message={actionError} />}
+
                 <div className={styles.modalFooter}>
                   <Button
                       variant="ghost"
-                      disabled={submitting}
-                      onClick={() => handleDecision("in_review")}
+                      disabled={submitting || moderatorNote.trim().length < 3}
+                      onClick={() => handleDecision("InReview")}
                   >
                     Start review
                   </Button>
                   <Button
                       variant="ghost"
-                      disabled={submitting}
-                      onClick={() => handleDecision("dismissed")}
+                      disabled={submitting || moderatorNote.trim().length < 3}
+                      onClick={() => handleDecision("Dismissed")}
                   >
                     Dismiss
                   </Button>
                   <Button
                       variant="primary"
-                      disabled={submitting}
-                      onClick={() => handleDecision("resolved")}
+                      disabled={submitting || moderatorNote.trim().length < 3}
+                      onClick={() => handleDecision("Resolved")}
                   >
                     Resolve
                   </Button>

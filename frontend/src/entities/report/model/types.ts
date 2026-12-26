@@ -1,4 +1,4 @@
-export type ReportStatus = 'pending' | 'in_review' | 'resolved' | 'dismissed';
+export type ReportStatus = 'Pending' | 'InReview' | 'Resolved' | 'Dismissed';
 
 export type ReportTargetType = 'product' | 'review' | 'user' | 'company';
 
@@ -33,7 +33,7 @@ export interface ReportItem {
   updatedAt?: string | null;
   reporter: ReportUserRef;
   target: ReportTargetRef;
-  moderatorNote?: string | null;
+  moderatorNote: string;
 }
 
 export interface ReportsFilter {
@@ -45,7 +45,7 @@ export interface ReportsFilter {
 
 export interface ResolveReportPayload {
   reportId: number;
-  status: Extract<ReportStatus, 'resolved' | 'dismissed' | 'in_review'>;
+  status: Exclude<ReportStatus, 'Pending'>;
   moderatorNote?: string;
   // Опциональное действие над объектом жалобы (если бэкенд поддерживает)
   action?: 'none' | 'hide_target' | 'block_user';

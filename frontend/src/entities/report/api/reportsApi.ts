@@ -1,5 +1,8 @@
 import { INITIAL_MOCK_REPORTS } from './reportsMock';
 import type { ReportItem, ReportsFilter, ResolveReportPayload } from '../model/types';
+import { request } from '@/shared/api';
+import { toReportItems, type ReportDto } from './reportsMapper';
+import {USE_MOCKS} from "@/shared/config/env.ts";
 
 export interface ReportsSummary {
   total: number;
@@ -10,9 +13,6 @@ export interface ReportsSummary {
   isMock: boolean;
 }
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') || '';
-const FORCE_MOCK = true;
-const ALLOW_FALLBACK_MOCK = true;
 let memoryMocks: ReportItem[] = [...INITIAL_MOCK_REPORTS];
 
 function applyFilters(items: ReportItem[], filter?: ReportsFilter): ReportItem[] {
@@ -36,7 +36,7 @@ function applyFilters(items: ReportItem[], filter?: ReportsFilter): ReportItem[]
         item.reporter.fullName,
         item.reporter.email ?? '',
         item.description ?? '',
-        item.moderatorNote ?? '',
+        item.moderatorNote,
       ]
           .join(' ')
           .toLowerCase();
@@ -47,17 +47,6 @@ function applyFilters(items: ReportItem[], filter?: ReportsFilter): ReportItem[]
   });
 }
 
-function buildQuery(filter?: ReportsFilter): string {
-  if (!filter) return '';
-  const params = new URLSearchParams();
-  if (filter.search?.trim()) params.set('search', filter.search.trim());
-  if (filter.status && filter.status !== 'all') params.set('status', filter.status);
-  if (filter.targetType && filter.targetType !== 'all') params.set('targetType', filter.targetType);
-  if (filter.reason && filter.reason !== 'all') params.set('reason', filter.reason);
-  const qs = params.toString();
-  return qs ? `?${qs}` : '';
-}
-
 function updateMockReport(payload: ResolveReportPayload): ReportItem {
   let found: ReportItem | null = null;
   memoryMocks = memoryMocks.map((r) => {
@@ -65,7 +54,7 @@ function updateMockReport(payload: ResolveReportPayload): ReportItem {
     found = {
       ...r,
       status: payload.status,
-      moderatorNote: payload.moderatorNote ?? r.moderatorNote ?? null,
+      moderatorNote: payload.moderatorNote ?? r.moderatorNote,
       updatedAt: new Date().toISOString(),
     };
     return found;
@@ -79,73 +68,39 @@ function updateMockReport(payload: ResolveReportPayload): ReportItem {
 
 export const reportsApi = {
   async getReports(filter?: ReportsFilter): Promise<{ items: ReportItem[]; isMock: boolean }> {
-    if (FORCE_MOCK) {
-      return { items: applyFilters(memoryMocks, filter), isMock: true };
+    if (USE_MOCKS) {
+      return {items: applyFilters(memoryMocks, filter), isMock: true};
     }
 
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/admin/reports${buildQuery(filter)}`, {
-        method: 'GET',
-        credentials: 'include',
-        headers: { Accept: 'application/json' },
-      });
-
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
-      }
-
-      const data = await res.json();
-      const rawList: ReportItem[] = Array.isArray(data) ? data : (data.items ?? []);
-      return { items: applyFilters(rawList, filter), isMock: false };
-    } catch (err) {
-      if (ALLOW_FALLBACK_MOCK) {
-        return { items: applyFilters(memoryMocks, filter), isMock: true };
-      }
-      throw err;
-    }
+    const status = filter?.status && filter.status !== 'all' ? `&status=${filter.status}` : '';
+    const data = await request<{ items: ReportDto[] }>(`/admin/reports?pageSize=100${status}`);
+    const items = await toReportItems(data.items);
+    return {items: applyFilters(items, filter), isMock: false};
   },
 
   async getReportsSummary(): Promise<ReportsSummary> {
     const { items, isMock } = await this.getReports();
     return {
       total: items.length,
-      pending: items.filter((r) => r.status === 'pending').length,
-      inReview: items.filter((r) => r.status === 'in_review').length,
-      resolved: items.filter((r) => r.status === 'resolved').length,
-      dismissed: items.filter((r) => r.status === 'dismissed').length,
+      pending: items.filter((r) => r.status === 'Pending').length,
+      inReview: items.filter((r) => r.status === 'InReview').length,
+      resolved: items.filter((r) => r.status === 'Resolved').length,
+      dismissed: items.filter((r) => r.status === 'Dismissed').length,
       isMock,
     };
   },
 
   async resolveReport(payload: ResolveReportPayload): Promise<{ item: ReportItem; isMock: boolean }> {
-    if (FORCE_MOCK) {
+    if (USE_MOCKS) {
       const updated = updateMockReport(payload);
-      return { item: updated, isMock: true };
+      return {item: updated, isMock: true};
     }
 
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/admin/reports/${payload.reportId}/resolve`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify(payload),
-      });
-
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
-      }
-
-      const item: ReportItem = await res.json();
-      return { item, isMock: false };
-    } catch (err) {
-      if (ALLOW_FALLBACK_MOCK) {
-        const updated = updateMockReport(payload);
-        return { item: updated, isMock: true };
-      }
-      throw err;
-    }
+    const dto = await request<ReportDto>(`/admin/reports/${payload.reportId}`, {
+      method: 'PATCH',
+      body: {status: payload.status, moderatorNote: payload.moderatorNote},
+    });
+    const [item] = await toReportItems([dto]);
+    return {item, isMock: false};
   },
 };
