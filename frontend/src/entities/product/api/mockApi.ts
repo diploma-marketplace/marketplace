@@ -151,7 +151,7 @@ export async function mockUpdateProduct(id: number, input: ProductInput) {
   await delay(300);
   const i = mockProducts.findIndex((p) => p.id === id);
   if (i === -1) throw new Error('HTTP 404');
-  const { imageUrls, specifications: _specifications, brandId: _brandId, tags: _tags, ...fields } = input;
+  const { imageUrls, ...fields } = input;
   mockProducts[i] = { ...mockProducts[i], ...fields, imageUrl: imageUrls[0] };
   return { id };
 }

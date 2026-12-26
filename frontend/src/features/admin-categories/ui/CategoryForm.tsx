@@ -149,7 +149,7 @@ export function CategoryForm({
         }
 
         setIsPending(true);
-        let result: MappedCategoryError | null = null;
+        let result: MappedCategoryError | null;
         try {
             result = await onSubmit(toCategoryInput(values), toAttributeInputs(values));
         } finally {
