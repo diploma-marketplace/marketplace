@@ -6,6 +6,10 @@
     padding: var(--space-1) var(--space-4);
 }
 
+li:has(> .node)::marker{
+    color: var(--color-text-muted);
+}
+
 .category:active{
     background-color: var(--color-bg);
 }
@@ -19,4 +23,9 @@
 .children{
     padding-left: var(--space-4);
     list-style: none;
+}
+
+.node{
+    display: flex;
+    flex-direction: row;
 }

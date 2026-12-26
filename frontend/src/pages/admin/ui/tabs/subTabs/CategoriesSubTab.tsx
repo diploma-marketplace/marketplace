@@ -1,7 +1,7 @@
 import styles from './SubTabs.module.css'
-import {useCategories} from "@/entities/category";
+import {type Category, useCategories} from "@/entities/category";
 import {Button, EmptyState, ErrorState, Skeleton} from "@/shared/ui";
-import {CategoryEditor, CategoryNode} from "@/features/admin-categories";
+import {CategoryEditor, CategoryNode, DeleteCategoryDialog} from "@/features/admin-categories";
 import {flattenCategories} from "@/features/admin-categories/model/formValues.ts";
 import {useMemo, useState} from "react";
 
@@ -13,6 +13,7 @@ export function CategoriesSubTab() {
     type Selection = { mode: 'edit'; id: number } | { mode: 'create'; parentId?: number } | null;
 
     const [selection, setSelection] = useState<Selection>(null);
+    const [deletingCategory, setDeletingCategory] = useState<Category | null>(null);
 
     const selectedCategory = useMemo(
         () => selection?.mode === 'edit'
@@ -20,6 +21,10 @@ export function CategoriesSubTab() {
             : undefined,
         [selection, data],
     );
+
+    const handleSelect = (id: number) =>
+        setSelection((prev) =>
+            prev?.mode === 'edit' && prev.id === id ? null : {mode: 'edit', id});
 
     return (
         <div className={styles.page}>
@@ -41,7 +46,8 @@ export function CategoriesSubTab() {
                             <CategoryNode
                                 category={category}
                                 selectedId={selection?.mode === 'edit' ? selection.id : undefined}
-                                onSelect={(id) => setSelection({mode: 'edit', id})}
+                                onSelect={handleSelect}
+                                onDelete={(Category) => setDeletingCategory(Category)}
                                 key={category.id}
                             />
                         ))}
@@ -68,6 +74,12 @@ export function CategoriesSubTab() {
                     <EmptyState title="Select a category" description="Pick one on the left to edit it, or add a new one." />
                 )}
             </div>
+            <DeleteCategoryDialog
+                category={deletingCategory}
+                onClose={() => setDeletingCategory(null)}
+                onDeleted={(id) => {
+                    if (selection?.mode === 'edit' && selection.id === id) setSelection(null);
+                }}/>
         </div>
     )
 }
