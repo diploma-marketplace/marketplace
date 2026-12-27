@@ -1,0 +1,1 @@
+export { RatedName } from './RatedName';

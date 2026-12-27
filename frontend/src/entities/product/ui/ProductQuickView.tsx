@@ -1,6 +1,6 @@
 import type { ProductQuickView as ProductQuickViewData } from '../model/types';
 import styles from './ProductQuickView.module.css';
-import { Button, Skeleton } from '@/shared/ui';
+import { Button, RatedName, Skeleton, StarRating } from '@/shared/ui';
 
 interface ProductQuickViewProps {
   data: ProductQuickViewData | undefined;
@@ -37,10 +37,19 @@ export function ProductQuickView({ data, isLoading, isError, refetch }: ProductQ
         ))}
       </ul>
       <p className={styles.rating_and_count}>
-        Rating: {data.rating} Review count: {data.reviewsCount}
+        <StarRating value={data.rating} size="sm" />
+        <span>
+          {data.rating.toFixed(1)} ({data.reviewsCount})
+        </span>
       </p>
       <p className={styles.stock}>{data.isInStock ? 'In stock' : 'Out of stock'}</p>
-      <p className={styles.sellerName}>{data.seller.displayName}</p>
+      <p className={styles.sellerName}>
+        <RatedName
+          name={data.seller.displayName}
+          rating={data.seller.rating}
+          reviewsCount={data.seller.reviewsCount}
+        />
+      </p>
     </div>
   );
 }

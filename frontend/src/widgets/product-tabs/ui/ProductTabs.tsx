@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { ProductPageDetails } from '@/entities/product';
-import { TabPanel, Tabs, type TabItem } from '@/shared/ui';
+import { ProductReviews } from '@/widgets/product-reviews';
+import { RatedName, TabPanel, Tabs, type TabItem } from '@/shared/ui';
 import styles from './ProductTabs.module.css';
 
 const TAB_IDS = ['description', 'specs', 'reviews', 'seller'] as const;
@@ -13,13 +14,31 @@ const SELLER_LABEL = {
   fop: 'Private seller',
 } as const;
 
+function isTabId(value: string): value is TabId {
+  return (TAB_IDS as readonly string[]).includes(value);
+}
+
 function readHash(): TabId {
   const hash = window.location.hash.slice(1);
-  return (TAB_IDS as readonly string[]).includes(hash) ? (hash as TabId) : 'description';
+  return isTabId(hash) ? hash : 'description';
 }
 
 export function ProductTabs({ product }: { product: ProductPageDetails }) {
   const [tab, setTab] = useState<TabId>(readHash);
+
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // lets links such as <a href="#reviews"> elsewhere on the page open a tab
+  useEffect(() => {
+    const openFromHash = () => {
+      const hash = window.location.hash.slice(1);
+      if (!isTabId(hash)) return;
+      setTab(hash);
+      rootRef.current?.scrollIntoView({ block: 'start' });
+    };
+    window.addEventListener('hashchange', openFromHash);
+    return () => window.removeEventListener('hashchange', openFromHash);
+  }, []);
 
   const select = (id: TabId) => {
     setTab(id);
@@ -53,27 +72,26 @@ export function ProductTabs({ product }: { product: ProductPageDetails }) {
         <p className={styles.empty}>No specifications for this product.</p>
       ),
     reviews: (
-      <div>
-        <p className={styles.text}>
-          <span aria-hidden="true">★</span> {product.rating.toFixed(1)} · {product.reviewsCount}{' '}
-          reviews
-        </p>
-        {/* TODO chunk 6: GET /api/reviews/product/{id} with pagination, empty/error states */}
-        <p className={styles.empty}>Reviews will appear here.</p>
-      </div>
+      <ProductReviews
+        productId={product.id}
+        sellerId={product.seller.id}
+        rating={product.rating}
+        reviewsCount={product.reviewsCount}
+      />
     ),
     seller: (
       <div className={styles.seller}>
-        <p className={styles.sellerName}>{product.seller.displayName}</p>
+        <p className={styles.sellerName}>
+          <RatedName
+            name={product.seller.displayName}
+            rating={product.seller.rating}
+            reviewsCount={product.seller.reviewsCount}
+          />
+        </p>
         <p className={styles.text}>
           {SELLER_LABEL[product.seller.sellerType]}
           {product.seller.isVerifiedSeller && ' · Verified seller'}
         </p>
-        <p className={styles.text}>
-          <span aria-hidden="true">★</span> {product.seller.rating.toFixed(1)} ·{' '}
-          {product.seller.reviewsCount} reviews
-        </p>
-        {/* */}
         <Link to="/catalog" className={styles.link}>
           More from this seller
         </Link>
@@ -82,7 +100,7 @@ export function ProductTabs({ product }: { product: ProductPageDetails }) {
   };
 
   return (
-    <div>
+    <div ref={rootRef}>
       <Tabs
         items={items}
         value={tab}

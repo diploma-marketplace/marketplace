@@ -11,6 +11,8 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': { target: 'http://localhost:5003', changeOrigin: true },
+      // the backend returns product photos as /uploads/... (nginx serves them in production)
+      '/uploads': { target: 'http://localhost:5003', changeOrigin: true },
     },
   },
 });

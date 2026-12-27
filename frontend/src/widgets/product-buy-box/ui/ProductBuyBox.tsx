@@ -1,10 +1,12 @@
+import { useTranslation } from 'react-i18next';
 import type { ProductPageDetails } from '@/entities/product';
 import { useProductActions } from '@/features/product-actions';
 import { formatPrice } from '@/shared/lib';
-import { Button } from '@/shared/ui';
+import { Button, RatedName, StarRating } from '@/shared/ui';
 import styles from './ProductBuyBox.module.css';
 
 export function ProductBuyBox({ product }: { product: ProductPageDetails }) {
+  const { t } = useTranslation();
   const actions = useProductActions({
     id: product.id,
     sellerId: product.seller.id,
@@ -20,9 +22,27 @@ export function ProductBuyBox({ product }: { product: ProductPageDetails }) {
     <section className={styles.box} aria-label="Purchase">
       <h1 className={styles.title}>{product.title}</h1>
 
-      <p className={styles.rating}>
-        <span aria-hidden="true">★</span> {product.rating.toFixed(1)}
-        <span className={styles.muted}> · {product.reviewsCount} reviews</span>
+      <a className={styles.rating} href="#reviews">
+        {product.reviewsCount > 0 ? (
+          <>
+            <StarRating value={product.rating} />
+            <span>{product.rating.toFixed(1)}</span>
+            <span className={styles.muted}>
+              {t('reviews.count', { count: product.reviewsCount })}
+            </span>
+          </>
+        ) : (
+          <span className={styles.muted}>{t('reviews.noRating')}</span>
+        )}
+      </a>
+
+      <p className={styles.seller}>
+        <span className={styles.muted}>{t('reviews.seller')}: </span>
+        <RatedName
+          name={product.seller.displayName}
+          rating={product.seller.rating}
+          reviewsCount={product.seller.reviewsCount}
+        />
       </p>
 
       <div className={styles.badges}>
