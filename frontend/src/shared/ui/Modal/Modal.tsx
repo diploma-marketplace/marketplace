@@ -7,7 +7,7 @@ interface ModalProps {
   title: string;
   children: ReactNode;
   size?: 'sm' | 'md' | 'lg';
-  variant?: 'default' | 'form';
+  variant?: 'default' | 'form' | 'reportForm';
   visibleTitle?: boolean;
   closable?: boolean;
   closeLabel?: string;
@@ -63,6 +63,7 @@ export function Modal({ open, onClose, title, children, size = "sm", variant = '
           size === 'md' ? styles.md : '',
           size === 'lg' ? styles.lg : '',
           variant === 'form' ? styles.form : '',
+          variant === 'reportForm' ? styles.reportForm : '',
         ].filter(Boolean).join(' ')}>
           {closable && (
               <button type="button" className={styles.close} aria-label={closeLabel} onClick={onClose}>

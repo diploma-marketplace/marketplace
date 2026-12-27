@@ -23,3 +23,8 @@
 .danger {
   color: var(--color-error);
 }
+
+.report {
+  background-color: var(--report-tag-bg);
+  color: var(--report-tag-fg);
+}

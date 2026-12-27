@@ -75,3 +75,12 @@
   place-items: center;
   color: var(--color-text);
 }
+
+.content.reportForm {
+  width: 520px;
+  padding: var(--space-6);
+  background: var(--color-product-bg);
+  border-radius: var(--radius-big);
+}
+.reportForm .title { margin: 0 var(--space-7) var(--space-4) 0; }
+.reportForm .close { top: var(--space-6); right: var(--space-6); }
