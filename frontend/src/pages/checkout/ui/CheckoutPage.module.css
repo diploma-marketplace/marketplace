@@ -1,0 +1,14 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: var(--space-5) var(--page-padding);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-medium);
+}

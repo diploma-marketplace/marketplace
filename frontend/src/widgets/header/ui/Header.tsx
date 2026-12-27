@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Container, Button } from '@/shared/ui';
 import { SearchBar } from '@/features/search';
@@ -10,6 +10,7 @@ export function Header() {
   const { status, session, logout } = useAuth();
   const { openLogin, openRegister } = useAuthModal();
   const { t } = useTranslation();
+  const navigate = useNavigate();
 
   return (
     <header className={styles.header}>
@@ -54,7 +55,9 @@ export function Header() {
                   </span>
                 )}
               </Link>
-              <Button variant="secondary">{t('header.cart')}</Button>
+              <Button variant="secondary" onClick={() => navigate('/checkout')}>
+                {t('header.cart')}
+              </Button>
               <Button variant="ghost" onClick={() => logout()}>
                 {t('header.logout')}
               </Button>
