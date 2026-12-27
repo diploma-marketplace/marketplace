@@ -1,5 +1,6 @@
 using FutureShopBackend.Application.DTO.Auth;
 using FutureShopBackend.Application.DTO.Common;
+using FutureShopBackend.Application.DTO.Interaction;
 using FutureShopBackend.Application.Exceptions;
 using FutureShopBackend.Application.Interfaces;
 using FutureShopBackend.Application.Validation;
@@ -387,7 +388,14 @@ public sealed class AuthService(
                 ? emailTemplateRenderer.RenderEmailVerification(user.FullName, user.Email, rawToken, ttl)
                 : emailTemplateRenderer.RenderPasswordReset(user.FullName, user.Email, rawToken, ttl);
 
-            await emailSender.SendAsync(user.Email, rendered.Subject, rendered.HtmlBody, rendered.PlainTextBody, ct);
+            await emailSender.SendEmailAsync(new EmailMessage
+            {
+                ToEmail = user.Email,
+                ToName = user.FullName,
+                Subject = rendered.Subject,
+                HtmlBody = rendered.HtmlBody,
+                TextBody = rendered.PlainTextBody
+            }, ct);
         }
         catch (Exception ex) when (swallowEmailFailure)
         {
