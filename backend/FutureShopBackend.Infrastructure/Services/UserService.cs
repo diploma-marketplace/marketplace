@@ -410,44 +410,272 @@ public sealed class UserService(
     }
 
     /// <summary>
-    /// Retrieves aggregated sales, wishlist, and rating analytics for the authenticated seller.
+    /// Retrieves real seller analytics scoped strictly to the caller's role.
+    /// User/FOP accounts receive Basic listing statistics (real views and wishlist counts per listing).
+    /// Company and Admin accounts additionally receive Extended analytics (sales, revenue by period, conversion, and popular products).
     /// </summary>
-    public async Task<SellerAnalyticsResponse> GetMySellerAnalyticsAsync(CancellationToken cancellationToken = default)
+    public async Task<SellerAnalyticsResponse> GetMySellerAnalyticsAsync(
+        AnalyticsPeriod period = AnalyticsPeriod.Month,
+        int topLimit = 5,
+        CancellationToken cancellationToken = default)
     {
         var userId = RequireAuthenticatedUserId();
         currentUser.EnsureOwner(userId);
 
-        var stats = await db.Users
+        var clampedTopLimit = Math.Clamp(topLimit, 1, 20);
+
+        var seller = await db.Users
             .AsNoTracking()
             .Where(u => u.Id == userId)
-            .Select(u => new
-            {
-                u.Rating,
-                ActiveListingsCount = db.Products.Count(p => p.SellerId == u.Id && !p.IsDeleted),
-                TotalWishlistAdditions = db.Wishlists.Count(w => w.Product.SellerId == u.Id && !w.Product.IsDeleted),
-                CompletedOrdersCount = db.OrderItems
-                    .Where(oi => oi.SellerId == u.Id && oi.OrderStatus != OrderStatus.Cancelled && oi.OrderStatus != OrderStatus.Returned)
-                    .Select(oi => oi.OrderId)
-                    .Distinct()
-                    .Count(),
-                TotalRevenueUah = db.OrderItems
-                    .Where(oi => oi.SellerId == u.Id && oi.OrderStatus != OrderStatus.Cancelled && oi.OrderStatus != OrderStatus.Returned)
-                    .Sum(oi => (decimal?)oi.PriceAtPurchase * oi.Quantity) ?? 0m
-            })
+            .Select(u => new { u.Id, u.RoleId, u.Rating })
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new UnauthorizedException();
 
+        var sellerProducts = await db.Products
+            .AsNoTracking()
+            .Where(p => p.SellerId == userId && !p.IsDeleted)
+            .Select(p => new
+            {
+                p.Id,
+                p.Title,
+                PrimaryImageUrl = p.Images
+                    .OrderBy(i => i.SortOrder)
+                    .Select(i => i.FilePath)
+                    .FirstOrDefault(),
+                p.Price,
+                p.ViewsCount,
+                WishlistAdditionsCount = db.Wishlists.Count(w => w.ProductId == p.Id)
+            })
+            .ToListAsync(cancellationToken);
+
+        var activeListingsCount = sellerProducts.Count;
+        var totalProductViews = sellerProducts.Sum(p => p.ViewsCount);
+        var totalWishlistAdditions = sellerProducts.Sum(p => p.WishlistAdditionsCount);
+
+        var listingStats = sellerProducts
+            .OrderByDescending(p => p.ViewsCount)
+            .ThenByDescending(p => p.WishlistAdditionsCount)
+            .ThenBy(p => p.Id)
+            .Select(p => new SellerProductBasicStatsDto
+            {
+                ProductId = p.Id,
+                Title = p.Title,
+                PrimaryImageUrl = p.PrimaryImageUrl,
+                PriceUah = p.Price,
+                ViewsCount = p.ViewsCount,
+                WishlistAdditionsCount = p.WishlistAdditionsCount
+            })
+            .ToList();
+
+        // Extended analytics are strictly restricted to Company (RoleId 2) and Admin (RoleId 1) sellers.
+        var isExtended = seller.RoleId is 1 or 2;
+        if (!isExtended)
+        {
+            return new SellerAnalyticsResponse
+            {
+                AnalyticsTier = SellerAnalyticsTier.Basic,
+                IsExtendedAnalytics = false,
+                ActiveListingsCount = activeListingsCount,
+                TotalProductViews = totalProductViews,
+                TotalWishlistAdditions = totalWishlistAdditions,
+                AverageRating = (double)seller.Rating,
+                ListingStats = listingStats
+            };
+        }
+
+        // Exclude cancelled and returned orders at both OrderItem and Order level.
+        var validSales = await db.OrderItems
+            .AsNoTracking()
+            .Where(oi => oi.SellerId == userId
+                && oi.OrderStatus != OrderStatus.Cancelled
+                && oi.OrderStatus != OrderStatus.Returned
+                && oi.Order.OrderStatus != OrderStatus.Cancelled
+                && oi.Order.OrderStatus != OrderStatus.Returned)
+            .Select(oi => new SellerSaleRecord(
+                oi.OrderId,
+                oi.ProductId,
+                oi.Quantity,
+                oi.PriceAtPurchase,
+                oi.Order.CreatedAt))
+            .ToListAsync(cancellationToken);
+
+        var totalOrdersCount = validSales.Select(s => s.OrderId).Distinct().Count();
+        var totalUnitsSold = validSales.Sum(s => s.Quantity);
+        var totalRevenueUah = validSales.Sum(s => s.PriceAtPurchase * s.Quantity);
+        var conversionRatePercent = totalProductViews > 0
+            ? Math.Round((decimal)totalOrdersCount / totalProductViews * 100m, 2)
+            : 0m;
+
+        var nowUtc = DateTime.UtcNow;
+        var revenueByPeriod = BuildRevenueByPeriod(validSales, period, nowUtc);
+
+        var salesByProductId = validSales
+            .GroupBy(s => s.ProductId)
+            .ToDictionary(
+                g => g.Key,
+                g => (
+                    OrdersCount: g.Select(x => x.OrderId).Distinct().Count(),
+                    UnitsSold: g.Sum(x => x.Quantity),
+                    RevenueUah: g.Sum(x => x.PriceAtPurchase * x.Quantity)));
+
+        var productPerformance = sellerProducts
+            .Select(p =>
+            {
+                salesByProductId.TryGetValue(p.Id, out var perf);
+                var productConversion = p.ViewsCount > 0
+                    ? Math.Round((decimal)perf.OrdersCount / p.ViewsCount * 100m, 2)
+                    : 0m;
+
+                return new SellerPopularProductDto
+                {
+                    ProductId = p.Id,
+                    Title = p.Title,
+                    PrimaryImageUrl = p.PrimaryImageUrl,
+                    PriceUah = p.Price,
+                    ViewsCount = p.ViewsCount,
+                    WishlistAdditionsCount = p.WishlistAdditionsCount,
+                    OrdersCount = perf.OrdersCount,
+                    UnitsSold = perf.UnitsSold,
+                    RevenueUah = perf.RevenueUah,
+                    ConversionRatePercent = productConversion
+                };
+            })
+            .ToList();
+
+        var topProductsBySales = productPerformance
+            .OrderByDescending(p => p.UnitsSold)
+            .ThenByDescending(p => p.OrdersCount)
+            .ThenByDescending(p => p.RevenueUah)
+            .ThenByDescending(p => p.ViewsCount)
+            .ThenBy(p => p.ProductId)
+            .Take(clampedTopLimit)
+            .ToList();
+
+        var topProductsByViews = productPerformance
+            .OrderByDescending(p => p.ViewsCount)
+            .ThenByDescending(p => p.WishlistAdditionsCount)
+            .ThenByDescending(p => p.UnitsSold)
+            .ThenBy(p => p.ProductId)
+            .Take(clampedTopLimit)
+            .ToList();
+
         return new SellerAnalyticsResponse
         {
-            ActiveListingsCount = stats.ActiveListingsCount,
-            TotalProductViews = stats.ActiveListingsCount * 10L,
-            TotalWishlistAdditions = stats.TotalWishlistAdditions,
-            CompletedOrdersCount = stats.CompletedOrdersCount,
-            ConversionRatePercent = stats.ActiveListingsCount > 0
-                ? Math.Round((decimal)stats.CompletedOrdersCount / (stats.ActiveListingsCount * 10m) * 100m, 2)
-                : 0m,
-            TotalRevenueUah = stats.TotalRevenueUah,
-            AverageRating = (double)stats.Rating
+            AnalyticsTier = SellerAnalyticsTier.Extended,
+            IsExtendedAnalytics = true,
+            ActiveListingsCount = activeListingsCount,
+            TotalProductViews = totalProductViews,
+            TotalWishlistAdditions = totalWishlistAdditions,
+            AverageRating = (double)seller.Rating,
+            ListingStats = listingStats,
+            CompletedOrdersCount = totalOrdersCount,
+            TotalUnitsSold = totalUnitsSold,
+            ConversionRatePercent = conversionRatePercent,
+            TotalRevenueUah = totalRevenueUah,
+            RevenueByPeriod = revenueByPeriod,
+            TopProductsBySales = topProductsBySales,
+            TopProductsByViews = topProductsByViews
+        };
+    }
+
+    /// <summary>
+    /// Retrieves extended seller analytics strictly for Company and Admin accounts.
+    /// Returns 403 Forbidden for User/FOP accounts.
+    /// </summary>
+    public async Task<SellerAnalyticsResponse> GetMyExtendedSellerAnalyticsAsync(
+        AnalyticsPeriod period = AnalyticsPeriod.Month,
+        int topLimit = 5,
+        CancellationToken cancellationToken = default)
+    {
+        var userId = RequireAuthenticatedUserId();
+        var roleId = await db.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => u.RoleId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (roleId == 0)
+        {
+            throw new UnauthorizedException();
+        }
+
+        if (roleId is not (1 or 2))
+        {
+            throw new ForbiddenException(
+                "Extended seller analytics are available only for Company accounts.",
+                "EXTENDED_ANALYTICS_COMPANY_ONLY");
+        }
+
+        return await GetMySellerAnalyticsAsync(period, topLimit, cancellationToken);
+    }
+
+    private sealed record SellerSaleRecord(
+        int OrderId,
+        int ProductId,
+        int Quantity,
+        decimal PriceAtPurchase,
+        DateTime OrderCreatedAt);
+
+    private static SellerRevenueByPeriodDto BuildRevenueByPeriod(
+        IReadOnlyList<SellerSaleRecord> validSales,
+        AnalyticsPeriod selectedPeriod,
+        DateTime nowUtc)
+    {
+        var dayCutoff = nowUtc.AddDays(-1);
+        var weekCutoff = nowUtc.AddDays(-7);
+        var monthCutoff = nowUtc.AddDays(-30);
+
+        var daySales = validSales.Where(s => s.OrderCreatedAt >= dayCutoff).ToList();
+        var weekSales = validSales.Where(s => s.OrderCreatedAt >= weekCutoff).ToList();
+        var monthSales = validSales.Where(s => s.OrderCreatedAt >= monthCutoff).ToList();
+
+        var dayRevenue = daySales.Sum(s => s.PriceAtPurchase * s.Quantity);
+        var weekRevenue = weekSales.Sum(s => s.PriceAtPurchase * s.Quantity);
+        var monthRevenue = monthSales.Sum(s => s.PriceAtPurchase * s.Quantity);
+
+        var selectedSales = selectedPeriod switch
+        {
+            AnalyticsPeriod.Day => daySales,
+            AnalyticsPeriod.Week => weekSales,
+            _ => monthSales
+        };
+
+        var timeline = selectedPeriod == AnalyticsPeriod.Day
+            ? selectedSales
+                .GroupBy(s => new DateTime(s.OrderCreatedAt.Year, s.OrderCreatedAt.Month, s.OrderCreatedAt.Day, s.OrderCreatedAt.Hour, 0, 0, DateTimeKind.Utc))
+                .OrderBy(g => g.Key)
+                .Select(g => new RevenuePeriodPointDto
+                {
+                    PeriodStart = new DateTimeOffset(g.Key, TimeSpan.Zero),
+                    Label = g.Key.ToString("yyyy-MM-dd HH:00"),
+                    RevenueUah = g.Sum(x => x.PriceAtPurchase * x.Quantity),
+                    OrdersCount = g.Select(x => x.OrderId).Distinct().Count(),
+                    UnitsSold = g.Sum(x => x.Quantity)
+                })
+                .ToList()
+            : selectedSales
+                .GroupBy(s => new DateTime(s.OrderCreatedAt.Year, s.OrderCreatedAt.Month, s.OrderCreatedAt.Day, 0, 0, 0, DateTimeKind.Utc))
+                .OrderBy(g => g.Key)
+                .Select(g => new RevenuePeriodPointDto
+                {
+                    PeriodStart = new DateTimeOffset(g.Key, TimeSpan.Zero),
+                    Label = g.Key.ToString("yyyy-MM-dd"),
+                    RevenueUah = g.Sum(x => x.PriceAtPurchase * x.Quantity),
+                    OrdersCount = g.Select(x => x.OrderId).Distinct().Count(),
+                    UnitsSold = g.Sum(x => x.Quantity)
+                })
+                .ToList();
+
+        return new SellerRevenueByPeriodDto
+        {
+            SelectedPeriod = selectedPeriod,
+            DayUah = dayRevenue,
+            WeekUah = weekRevenue,
+            MonthUah = monthRevenue,
+            SelectedPeriodRevenueUah = selectedSales.Sum(s => s.PriceAtPurchase * s.Quantity),
+            SelectedPeriodOrdersCount = selectedSales.Select(s => s.OrderId).Distinct().Count(),
+            SelectedPeriodUnitsSold = selectedSales.Sum(s => s.Quantity),
+            Timeline = timeline
         };
     }
 

@@ -93,5 +93,9 @@
     "moving": "Перенесення...",
     "moveToCart": "До кошика",
     "remove": "Видалити"
+  "admin": {
+    "table": {
+      "showing": "Показується {{from}}-{{to}} з {{total}}"
+    }
   }
 }

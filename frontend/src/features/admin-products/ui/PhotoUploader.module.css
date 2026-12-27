@@ -1,0 +1,140 @@
+.root {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+
+.header {
+    display: flex;
+    justify-content: space-between;
+    padding: 0 var(--space-3);
+    color: var(--color-text-muted);
+    font-size: 0.9rem;
+}
+
+.label,
+.count {
+    color: inherit;
+}
+
+.zone {
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg);
+    transition: border-color 0.15s;
+}
+
+.dragging {
+    border-color: var(--color-button);
+    border-style: dashed;
+}
+
+.invalid {
+    border-color: var(--color-error);
+}
+
+.upload {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    font-size: 1.05rem;
+    cursor: pointer;
+}
+
+.upload:focus-visible {
+    outline: 2px solid var(--color-button);
+    outline-offset: 4px;
+    border-radius: var(--radius-sm);
+}
+
+.upload:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.hint {
+    margin: var(--space-1) 0 0;
+    color: var(--color-text-muted);
+    font-size: 0.9rem;
+}
+
+.notice,
+.error {
+    margin: 0;
+    padding: 0 var(--space-3);
+    font-size: 0.8rem;
+}
+
+.notice {
+    color: var(--color-text-muted);
+}
+
+.error {
+    color: var(--color-error);
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: var(--space-2);
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.thumb {
+    position: relative;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg);
+}
+
+.image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.main,
+.makeMain {
+    position: absolute;
+    left: var(--space-1);
+    bottom: var(--space-1);
+    padding: 2px var(--space-2);
+    border: none;
+    border-radius: var(--radius-full);
+    background: var(--color-button);
+    color: var(--color-button-text);
+    font: inherit;
+    font-size: 0.75rem;
+}
+
+.makeMain {
+    background: rgba(0, 0, 0, 0.65);
+    color: #fff;
+    cursor: pointer;
+}
+
+.remove {
+    position: absolute;
+    top: var(--space-1);
+    right: var(--space-1);
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: var(--radius-full);
+    background: rgba(0, 0, 0, 0.65);
+    color: #fff;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.remove:focus-visible,
+.makeMain:focus-visible {
+    outline: 2px solid var(--color-button);
+}

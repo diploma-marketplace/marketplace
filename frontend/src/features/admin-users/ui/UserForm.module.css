@@ -1,0 +1,75 @@
+.form { display: block; }
+
+.fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+
+.form label {
+    padding: 0;
+    color: var(--color-text-muted);
+    font-weight: 400;
+}
+
+.form select {
+    padding-block: var(--space-3);
+    border-radius: var(--radius-full);
+}
+
+.formError {
+    margin: 0;
+    color: var(--color-error);
+}
+
+.note {
+    padding: var(--space-4);
+    border-radius: var(--radius-md);
+    background-color: var(--color-component-bg);
+    margin-bottom: var(--space-3);
+}
+
+.noteTitle, .noteText { margin: 0; }
+.noteText { color: var(--color-text-muted); }
+
+.subtitle{
+    color: var(--color-text-muted);
+}
+
+.footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-4);
+    margin-top: var(--space-2);
+}
+
+.actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    margin-left: auto;
+}
+
+.actions button[type="submit"] {
+    padding: var(--space-3) var(--space-6);
+    border-radius: var(--radius-full);
+}
+
+.roleMap{
+    display: flex;
+    flex-direction: row;
+    gap: var(--space-4);
+    margin: 0;
+    padding-left: var(--space-2);
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+}
+
+.roleMap li:first-child{
+    list-style: none;
+}

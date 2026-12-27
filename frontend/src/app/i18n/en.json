@@ -93,5 +93,9 @@
     "moving": "Moving...",
     "moveToCart": "Move to cart",
     "remove": "Remove"
+  "admin": {
+    "table": {
+      "showing": "Showing {{from}}-{{to}} of {{total}}"
+    }
   }
 }

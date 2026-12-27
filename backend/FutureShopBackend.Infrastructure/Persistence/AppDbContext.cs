@@ -22,6 +22,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
     public DbSet<WishlistItem> Wishlists => Set<WishlistItem>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<Report> Reports => Set<Report>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
@@ -115,6 +116,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             {
                 t.HasCheckConstraint("ck_products_price_positive", "price > 0");
                 t.HasCheckConstraint("ck_products_stock_non_negative", "stock_quantity >= 0");
+                t.HasCheckConstraint("ck_products_views_count_non_negative", "views_count >= 0");
             });
 
             e.Property(p => p.Title).IsRequired().HasMaxLength(300);
@@ -130,6 +132,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             e.Property(p => p.IsMarketplace).HasDefaultValue(false);
             e.Property(p => p.Rating).HasPrecision(3, 2).HasDefaultValue(0m);
             e.Property(p => p.ReviewsCount).HasDefaultValue(0);
+            e.Property(p => p.ViewsCount).HasDefaultValue(0L);
             e.Property(p => p.IsDeleted).HasDefaultValue(false);
             e.Property(p => p.CreatedAt).HasDefaultValueSql("now()");
 
@@ -218,6 +221,9 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             e.ToTable("orders", t => t.HasCheckConstraint("ck_orders_total_price_non_negative", "total_price >= 0"));
             e.Property(o => o.TotalPrice).HasPrecision(12, 2);
             e.Property(o => o.ShippingAddress).IsRequired().HasMaxLength(500);
+            e.Property(o => o.PaymentMethod).HasConversion(Lower<PaymentMethod>()).HasMaxLength(30)
+                .HasDefaultValue(PaymentMethod.TestCard)
+                .HasSentinel(PaymentMethod.TestCard);
             e.Property(o => o.PaymentStatus).HasConversion(Lower<PaymentStatus>()).HasMaxLength(20)
                 .HasDefaultValue(PaymentStatus.Pending);
             e.Property(o => o.OrderStatus).HasConversion(Lower<OrderStatus>()).HasMaxLength(20)
@@ -427,6 +433,38 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
                 .HasForeignKey(v => v.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(v => v.ReviewedByUser).WithMany()
                 .HasForeignKey(v => v.ReviewedByUserId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // ───────── PAYMENT TRANSACTIONS (SANDBOX ONLY) ─────────
+        b.Entity<PaymentTransaction>(e =>
+        {
+            e.ToTable("payment_transactions", t =>
+            {
+                t.HasCheckConstraint("ck_payment_transactions_amount_positive", "amount > 0");
+                t.HasCheckConstraint("ck_payment_transactions_sandbox_only", "is_sandbox = true");
+            });
+
+            e.Property(p => p.Amount).HasPrecision(12, 2);
+            e.Property(p => p.PaymentMethod).HasConversion(Lower<PaymentMethod>()).HasMaxLength(30)
+                .HasDefaultValue(PaymentMethod.TestCard)
+                .HasSentinel(PaymentMethod.TestCard);
+            e.Property(p => p.Status).HasConversion(Lower<PaymentStatus>()).HasMaxLength(20)
+                .HasDefaultValue(PaymentStatus.Pending)
+                .HasSentinel(PaymentStatus.Pending);
+            e.Property(p => p.IsSandbox).HasDefaultValue(true).HasSentinel(true);
+            e.Property(p => p.SandboxTransactionReference).IsRequired().HasMaxLength(64);
+            e.Property(p => p.SandboxToken).HasMaxLength(128);
+            e.Property(p => p.FailureReason).HasMaxLength(300);
+            e.Property(p => p.CreatedAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(p => p.SandboxTransactionReference).IsUnique();
+            e.HasIndex(p => new { p.OrderId, p.CreatedAt });
+            e.HasIndex(p => new { p.UserId, p.CreatedAt });
+
+            e.HasOne(p => p.Order).WithMany(o => o.PaymentTransactions)
+                .HasForeignKey(p => p.OrderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(p => p.User).WithMany()
+                .HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

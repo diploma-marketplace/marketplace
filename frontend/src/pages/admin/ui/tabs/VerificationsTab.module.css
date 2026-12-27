@@ -1,0 +1,98 @@
+.header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.filters {
+    display: grid;
+    grid-template-columns: minmax(260px, 1fr) 180px 190px;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.searchField {
+    width: 100%;
+}
+
+.status_pending {
+    display: inline-flex;
+}
+
+.status_approved {
+    display: inline-flex;
+    opacity: 0.92;
+}
+
+.status_rejected {
+    display: inline-flex;
+    opacity: 0.92;
+}
+
+.modalBody {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.modalMeta {
+    margin: 0;
+    font-size: 13px;
+    opacity: 0.75;
+}
+
+.summaryBox {
+    margin: 0;
+    padding: 14px 16px;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.summaryRow {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.summaryRow dt {
+    opacity: 0.7;
+}
+
+.summaryRow dd {
+    margin: 0;
+    font-weight: 500;
+    text-align: right;
+}
+
+.commentBlock {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.commentLabel {
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.commentHint {
+    margin: 0;
+    font-size: 12px;
+    opacity: 0.7;
+}
+
+.modalFooter {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 4px;
+}
+
+@media (max-width: 768px) {
+    .filters {
+        grid-template-columns: 1fr;
+    }
+}

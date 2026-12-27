@@ -27,6 +27,11 @@
   --color-error-title: #ffffff;
   --color-error-text: #c49aa6;
 
+  --color-overlay: rgba(0, 0, 0, 52%);
+  --color-skeleton: #ead9de;
+
+  --color-border-subtle: #d8bfc5;
+
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -37,6 +42,7 @@
   --space-8: 64px;
 
   --font: system-ui, -apple-system, 'Inter', sans-serif;
+  --font-size-sm: 0.75rem;
   --font-size-medium: 2rem;
   --font-size-big: 7rem;
   --lineHeight: 1.5;
@@ -73,4 +79,8 @@
   --color-banner-bg: #292126;
   --color-products-bg: #211b20;
   --color-category-tile: var(--color-button);
+
+  --color-skeleton: #3d3137;
+
+  --color-border-subtle: var(--color-border);
 }

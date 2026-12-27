@@ -1,6 +1,13 @@
 import { USE_MOCKS } from '@/shared/config/env';
 import { http } from '@/shared/api/http';
-import { mockFetchFacets, mockFetchProducts, mockFetchQuickView } from './mockApi';
+import {
+  mockCreateProduct,
+  mockDeleteProduct,
+  mockFetchFacets, mockFetchProductDetails,
+  mockFetchProducts,
+  mockFetchQuickView,
+  mockUpdateProduct
+} from './mockApi';
 import type {
   Product,
   ProductFacets,
@@ -8,8 +15,9 @@ import type {
   ProductsPage,
   ProductQuickView,
   SellerType,
-  SortKey,
+  SortKey, ProductInput, ProductDetails,
 } from '../model/types';
+import {request} from "@/shared/api";
 
 interface ProductCardDto {
   id: number;
@@ -57,30 +65,15 @@ const SELLER_FROM_API: Record<string, SellerType> = {
   ThirdParty: 'fop',
 };
 
-let categoryIds: Promise<Map<string, number>> | null = null;
-
-function loadCategoryIds(): Promise<Map<string, number>> {
-  categoryIds ??= http<CategoryNode[]>('/categories')
-      .then((tree) => {
-        const map = new Map<string, number>();
-        const walk = (nodes: CategoryNode[]) =>
-            nodes.forEach((n) => {
-              map.set(n.slug, n.id);
-              walk(n.children);
-            });
-        walk(tree);
-        return map;
-      })
-      .catch((error: unknown) => {
-        categoryIds = null;
-        throw error;
-      });
-  return categoryIds;
-}
-
 async function resolveCategoryId(slug?: string): Promise<number | undefined> {
   if (!slug) return undefined;
-  return (await loadCategoryIds()).get(slug);
+  const find = (nodes: CategoryNode[]): number | undefined => {
+    for (const node of nodes) {
+      const id = node.slug === slug ? node.id : find(node.children);
+      if (id !== undefined) return id;
+    }
+  };
+  return find(await http<CategoryNode[]>('/categories'));
 }
 
 function toApiParams(q: ProductQuery, categoryId?: number): URLSearchParams {
@@ -108,6 +101,19 @@ const toProduct = (d: ProductCardDto): Product => ({
   categoryId: d.categoryId,
   sellerId: d.seller.id,
   sellerType: SELLER_FROM_API[d.seller.sellerType] ?? 'fop',
+});
+
+const toBody = (i: ProductInput) => ({
+  title: i.title,
+  description: i.description,
+  categoryId: i.categoryId,
+  priceUah: i.price,
+  condition: i.condition === 'used' ? 'Used' : 'New',
+  stockQuantity: i.stockQuantity,
+  imageUrls: i.imageUrls,
+  brandId: i.brandId,
+  specifications: i.specifications,
+  tags: i.tags,
 });
 
 export async function fetchProducts(q: ProductQuery, signal?: AbortSignal): Promise<ProductsPage> {
@@ -147,4 +153,51 @@ export async function fetchFacets(category?: string): Promise<ProductFacets> {
 export function fetchQuickView(id: number, signal?: AbortSignal): Promise<ProductQuickView> {
   if (USE_MOCKS) return mockFetchQuickView(id, signal);
   return http<ProductQuickView>(`/products/${id}/quick-view`, { signal });
+}
+
+interface ProductDetailsDto {
+  id: number;
+  title: string;
+  description: string;
+  categoryId: number;
+  brandId: number | null;
+  priceUah: number;
+  condition: 'New' | 'Used';
+  stockQuantity: number;
+  imageUrls: string[];
+  specifications: { attributeId: number; value: string }[];
+  tags: string[];
+}
+
+export async function fetchProductDetails(id: number, signal?: AbortSignal): Promise<ProductDetails> {
+  if (USE_MOCKS) return mockFetchProductDetails(id, signal);
+  const d = await http<ProductDetailsDto>(`/products/${id}`, { signal });
+  return {
+    id: d.id,
+    title: d.title,
+    description: d.description,
+    categoryId: d.categoryId,
+    brandId: d.brandId ?? undefined,
+    price: d.priceUah,
+    condition: d.condition === 'Used' ? 'used' : 'new',
+    stockQuantity: d.stockQuantity,
+    imageUrls: d.imageUrls,
+    specifications: d.specifications.map(({ attributeId, value }) => ({ attributeId, value })),
+    tags: d.tags
+  };
+}
+
+export function createProduct(input: ProductInput): Promise<{id: number}> {
+  if (USE_MOCKS) return mockCreateProduct(input);
+  return request<{id: number}>('/products', {method: "POST", body: toBody(input)});
+}
+
+export function updateProduct(id: number, input: ProductInput): Promise<{id: number}> {
+  if (USE_MOCKS) return mockUpdateProduct(id, input);
+  return request<{id: number}>(`/products/${id}`, {method: "PUT", body: toBody(input)});
+}
+
+export function deleteProduct(id: number): Promise<void> {
+  if (USE_MOCKS) return mockDeleteProduct(id);
+  return request<void>(`/products/${id}`, {method: "DELETE"});
 }

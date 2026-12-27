@@ -6,6 +6,7 @@ interface Props {
   page: number;
   pageCount: number;
   onChange: (page: number) => void;
+  compact?: boolean;
 }
 
 function pageItems(page: number, count: number): (number | 'gap')[] {
@@ -20,11 +21,14 @@ function pageItems(page: number, count: number): (number | 'gap')[] {
   return out;
 }
 
-export function Pagination({ page, pageCount, onChange }: Props) {
+export function Pagination({ page, pageCount, onChange, compact = false }: Props) {
   const { t } = useTranslation();
   if (pageCount <= 1) return null;
   return (
-    <nav className={styles.nav} aria-label="Pagination">
+      <nav
+          className={[styles.nav, compact ? styles.compact : ''].filter(Boolean).join(' ')}
+          aria-label="Pagination"
+      >
       <Button variant="ghost" disabled={page === 1} onClick={() => onChange(page - 1)}>
         {t('catalog.prev')}
       </Button>
