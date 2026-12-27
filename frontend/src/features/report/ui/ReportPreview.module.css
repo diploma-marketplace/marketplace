@@ -46,3 +46,20 @@
     flex: 1;
     min-width: 0;
 }
+
+.stars {
+    margin-left: auto;
+}
+
+.reviewHeader .image,
+.reviewHeader .avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    font-size: 1rem;
+}
+
+.reviewText {
+    margin: 0;
+    overflow-wrap: anywhere;
+}

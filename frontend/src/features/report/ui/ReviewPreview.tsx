@@ -1,4 +1,5 @@
 import styles from './ReportPreview.module.css';
+import {StarRating} from "@/shared/ui";
 
 interface Props {
     avatar?: string;
@@ -17,9 +18,11 @@ export function ReviewPreview({ avatar, name, rating, review}: Props) {
                     <span className={styles.avatar} aria-hidden="true">{name.charAt(0)}</span>
                 }
                 <strong>{name}</strong>
-                <span>{rating}</span>
+                <span className={styles.stars}>
+                    <StarRating value={rating} size="sm" />
+                </span>
             </div>
-            <p>"{review}"</p>
+            <p className={styles.reviewText}>"{review}"</p>
         </div>
     );
 }

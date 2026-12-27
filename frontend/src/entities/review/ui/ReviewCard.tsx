@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { StarRating } from '@/shared/ui';
 import type { Review } from '../model/types';
 import styles from './ReviewCard.module.css';
+import {ReportButton, ReviewPreview} from "@/features/report";
 
 export function ReviewCard({ review }: { review: Review }) {
   const { t, i18n } = useTranslation();
@@ -47,6 +48,20 @@ export function ReviewCard({ review }: { review: Review }) {
           <p className={styles.text}>{review.sellerReply}</p>
         </div>
       )}
+      <div className={styles.footer}>
+        <ReportButton
+            type="Review"
+            targetId={review.id}
+            preview={
+              <ReviewPreview
+                  avatar={review.authorAvatarUrl ?? undefined}
+                  name={review.authorName}
+                  rating={review.rating}
+                  review={review.comment}
+              />
+            }
+        />
+      </div>
     </article>
   );
 }
