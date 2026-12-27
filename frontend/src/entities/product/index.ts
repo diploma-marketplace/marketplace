@@ -8,6 +8,10 @@ export type {
   ProductDetails,
   ProductSpec,
   ProductSellerSummary,
+export { useProducts, useFacets, useProductDetails } from './api/hooks';
+export type {
+  Product,
+  ProductDetails,
   ProductQuery,
   ProductsPage,
   ProductFacets,

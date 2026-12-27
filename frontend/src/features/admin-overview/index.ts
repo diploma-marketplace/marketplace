@@ -1,0 +1,1 @@
+export {useAdminAnalytics} from "./model/useAdminAnalytics"

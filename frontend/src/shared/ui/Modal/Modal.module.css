@@ -8,7 +8,7 @@
 }
 
 .dialog::backdrop {
-  background: var(--color-component-bg);
+  background: var(--color-overlay);
 }
 
 .content {
@@ -21,6 +21,15 @@
   background: var(--color-bg);
   border-radius: var(--radius-md);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+}
+
+.md {
+  width: 480px;
+}
+
+.title {
+  margin: 0 var(--space-6) var(--space-4) 0;
+  font-size: 1.5rem;
 }
 
 .close {
@@ -45,4 +54,24 @@
 .close:focus-visible {
   outline: 2px solid var(--color-button);
   outline-offset: 2px;
+}
+
+.lg { width: 640px; }
+
+.content.form {
+  padding: var(--space-6);
+  background: var(--color-product-bg);
+  border-radius: var(--radius-big);
+}
+
+.form .title {
+  margin: 0 var(--space-7) var(--space-5) 0;
+}
+
+.form .close {
+  top: var(--space-6);
+  right: var(--space-6);
+  display: grid;
+  place-items: center;
+  color: var(--color-text);
 }

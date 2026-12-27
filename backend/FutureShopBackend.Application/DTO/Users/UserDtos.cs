@@ -285,28 +285,121 @@ public sealed record PublicSellerProfileResponse
 }
 
 /// <summary>
-/// Analytics summary for sellers and companies (views, favorites, sales, conversion, revenue).
+/// Query parameters for seller analytics endpoints.
+/// </summary>
+public sealed record SellerAnalyticsQuery
+{
+    /// <summary>Revenue aggregation period (Day, Week, or Month).</summary>
+    public AnalyticsPeriod Period { get; init; } = AnalyticsPeriod.Month;
+
+    /// <summary>Maximum number of items returned in top-performing product rankings (1 to 20).</summary>
+    [Range(1, 20)]
+    public int TopLimit { get; init; } = 5;
+}
+
+/// <summary>
+/// Basic per-product engagement metrics available to all seller roles (User/FOP, Company, Admin).
+/// </summary>
+public sealed record SellerProductBasicStatsDto
+{
+    public int ProductId { get; init; }
+    public string Title { get; init; } = string.Empty;
+    public string? PrimaryImageUrl { get; init; }
+    public decimal PriceUah { get; init; }
+    public long ViewsCount { get; init; }
+    public int WishlistAdditionsCount { get; init; }
+}
+
+/// <summary>
+/// Extended per-product performance metrics for Company and Admin sellers.
+/// </summary>
+public sealed record SellerPopularProductDto
+{
+    public int ProductId { get; init; }
+    public string Title { get; init; } = string.Empty;
+    public string? PrimaryImageUrl { get; init; }
+    public decimal PriceUah { get; init; }
+    public long ViewsCount { get; init; }
+    public int WishlistAdditionsCount { get; init; }
+    public int OrdersCount { get; init; }
+    public int UnitsSold { get; init; }
+    public decimal RevenueUah { get; init; }
+    public decimal ConversionRatePercent { get; init; }
+}
+
+/// <summary>
+/// Single time-series bucket for period revenue charts.
+/// </summary>
+public sealed record RevenuePeriodPointDto
+{
+    public DateTimeOffset PeriodStart { get; init; }
+    public string Label { get; init; } = string.Empty;
+    public decimal RevenueUah { get; init; }
+    public int OrdersCount { get; init; }
+    public int UnitsSold { get; init; }
+}
+
+/// <summary>
+/// Revenue breakdown across Day (24h), Week (7d), and Month (30d) windows plus selected-period timeline.
+/// </summary>
+public sealed record SellerRevenueByPeriodDto
+{
+    public AnalyticsPeriod SelectedPeriod { get; init; } = AnalyticsPeriod.Month;
+    public decimal DayUah { get; init; }
+    public decimal WeekUah { get; init; }
+    public decimal MonthUah { get; init; }
+    public decimal SelectedPeriodRevenueUah { get; init; }
+    public int SelectedPeriodOrdersCount { get; init; }
+    public int SelectedPeriodUnitsSold { get; init; }
+    public IReadOnlyList<RevenuePeriodPointDto> Timeline { get; init; } = [];
+}
+
+/// <summary>
+/// Role-tiered seller analytics summary.
+/// Basic tier (User/FOP) returns real views, wishlist counts, and per-listing engagement only.
+/// Extended tier (Company/Admin) additionally includes sales, revenue by period, conversion, and top products.
 /// </summary>
 public sealed record SellerAnalyticsResponse
 {
-    /// <summary>Total active listings count.</summary>
+    /// <summary>Analytics access tier resolved from the caller's server-side role.</summary>
+    public SellerAnalyticsTier AnalyticsTier { get; init; } = SellerAnalyticsTier.Basic;
+
+    /// <summary>True when extended analytics (Company/Admin) are populated.</summary>
+    public bool IsExtendedAnalytics { get; init; }
+
+    /// <summary>Total active (non-deleted) listings count.</summary>
     public int ActiveListingsCount { get; init; }
 
-    /// <summary>Total product page views across all listings.</summary>
+    /// <summary>Total real product page views across the seller's listings.</summary>
     public long TotalProductViews { get; init; }
 
-    /// <summary>Total times seller's products were added to wishlists.</summary>
+    /// <summary>Total real wishlist additions across the seller's listings.</summary>
     public int TotalWishlistAdditions { get; init; }
-
-    /// <summary>Total completed orders count.</summary>
-    public int CompletedOrdersCount { get; init; }
-
-    /// <summary>Conversion rate percentage (orders / views).</summary>
-    public decimal ConversionRatePercent { get; init; }
-
-    /// <summary>Total gross revenue in UAH.</summary>
-    public decimal TotalRevenueUah { get; init; }
 
     /// <summary>Average seller rating.</summary>
     public double AverageRating { get; init; }
+
+    /// <summary>Per-listing real views and wishlist additions (available to Basic and Extended tiers).</summary>
+    public IReadOnlyList<SellerProductBasicStatsDto> ListingStats { get; init; } = [];
+
+    /// <summary>Non-cancelled, non-returned orders count (Extended tier only).</summary>
+    public int? CompletedOrdersCount { get; init; }
+
+    /// <summary>Total units sold excluding cancelled and returned orders (Extended tier only).</summary>
+    public int? TotalUnitsSold { get; init; }
+
+    /// <summary>Conversion rate percentage: orders / views * 100 (Extended tier only).</summary>
+    public decimal? ConversionRatePercent { get; init; }
+
+    /// <summary>All-time gross revenue in UAH excluding cancelled and returned orders (Extended tier only).</summary>
+    public decimal? TotalRevenueUah { get; init; }
+
+    /// <summary>Revenue broken down by Day, Week, and Month plus selected-period timeline (Extended tier only).</summary>
+    public SellerRevenueByPeriodDto? RevenueByPeriod { get; init; }
+
+    /// <summary>Top seller products ranked by sales volume (Extended tier only).</summary>
+    public IReadOnlyList<SellerPopularProductDto>? TopProductsBySales { get; init; }
+
+    /// <summary>Top seller products ranked by product views (Extended tier only).</summary>
+    public IReadOnlyList<SellerPopularProductDto>? TopProductsByViews { get; init; }
 }

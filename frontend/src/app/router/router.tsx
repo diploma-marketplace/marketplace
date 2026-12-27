@@ -6,6 +6,8 @@ import { CatalogPage } from '@/pages/catalog';
 import { ProductPage } from '@/pages/product';
 import { TermsPage, PrivacyPage, CookiesPage, ProhibitedItemsPage } from '@/pages/legal';
 import { ErrorPage, NotFoundPage } from '@/pages/errors';
+import {ADMIN_PATH} from "@/shared/config/routes.ts";
+import {RequireAdmin} from "@/features/auth";
 
 
 export const router = createBrowserRouter([
@@ -31,6 +33,24 @@ export const router = createBrowserRouter([
           {path: 'cookies', element: <CookiesPage/>},
           {path: 'prohibited-items', element: <ProhibitedItemsPage/>},
           {path: '*', element: <NotFoundPage/>},
+          { path: 'profile', element: <ProfilePage /> },
+          { path: 'terms', element: <TermsPage /> },
+          { path: 'privacy', element: <PrivacyPage /> },
+          { path: 'cookies', element: <CookiesPage /> },
+          { path: 'prohibited-items', element: <ProhibitedItemsPage /> },
+          {
+            element: <RequireAdmin fallback={<NotFoundPage />} />,
+            children: [
+              {
+                path: ADMIN_PATH,
+                lazy: async () => {
+                  const { AdminPage } = await import('@/pages/admin');
+                  return { Component: AdminPage };
+                },
+              },
+            ],
+          },
+          { path: '*', element: <NotFoundPage /> },
         ],
       },
     ],

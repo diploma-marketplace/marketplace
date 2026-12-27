@@ -61,5 +61,10 @@
     "tryOtherFilters": "Спробуйте інші фільтри.",
     "nothingFoundFor": "Нічого не знайдено по запиту: {{q}}",
     "clearSearch": "Почистити запит"
+  },
+  "admin": {
+    "table": {
+      "showing": "Показується {{from}}-{{to}} з {{total}}"
+    }
   }
 }

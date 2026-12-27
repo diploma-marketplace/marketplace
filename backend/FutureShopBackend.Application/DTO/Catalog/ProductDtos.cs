@@ -300,14 +300,19 @@ public sealed record UpdateProductStatusRequest
 }
 
 /// <summary>
-/// Engagement statistics for a seller's product listing.
+/// Engagement and sales statistics for a seller's product listing.
+/// User/FOP accounts receive real views and wishlist counts; Company/Admin accounts also receive sales, revenue, and conversion.
 /// </summary>
 public sealed record ProductStatisticsResponse
 {
     public int ProductId { get; init; }
+    public bool IsExtendedAnalytics { get; init; }
     public long ViewsCount { get; init; }
     public int WishlistAdditionsCount { get; init; }
-    public int CompletedSalesCount { get; init; }
+    public int? OrdersCount { get; init; }
+    public int? CompletedSalesCount { get; init; }
+    public decimal? RevenueUah { get; init; }
+    public decimal? ConversionRatePercent { get; init; }
 }
 
 /// <summary>

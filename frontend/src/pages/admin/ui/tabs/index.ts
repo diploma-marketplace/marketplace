@@ -1,0 +1,6 @@
+export {CategoriesTab} from './CategoriesTab'
+export {OverviewTab} from './OverviewTab'
+export {ProductsTab} from './ProductsTab'
+export {UsersTab} from './UsersTab'
+export {VerificationsTab} from './VerificationsTab'
+export {ReportsTab} from './ReportsTab'

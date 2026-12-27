@@ -109,7 +109,7 @@ public class SellerVerificationTests
 
         // Assert
         var ex = await act.Should().ThrowAsync<BadRequestException>();
-        ex.Which.ErrorCode.Should().Be("INVALID_TAX_CODE");
+        ex.Which.Code.Should().Be("INVALID_TAX_CODE");
     }
 
     [Fact]
@@ -188,7 +188,7 @@ public class SellerVerificationTests
 
         // Assert
         var ex = await act.Should().ThrowAsync<BadRequestException>();
-        ex.Which.ErrorCode.Should().Be("INVALID_TAX_CODE");
+        ex.Which.Code.Should().Be("INVALID_TAX_CODE");
     }
 
     [Theory]
@@ -222,7 +222,7 @@ public class SellerVerificationTests
 
         // Assert
         var ex = await act.Should().ThrowAsync<BadRequestException>();
-        ex.Which.ErrorCode.Should().Be(expectedErrorCode);
+        ex.Which.Code.Should().Be(expectedErrorCode);
     }
 
     [Fact]
@@ -253,6 +253,6 @@ public class SellerVerificationTests
 
         // Assert
         var ex = await act.Should().ThrowAsync<ConflictException>();
-        ex.Which.ErrorCode.Should().Be("VERIFICATION_ALREADY_PENDING");
+        ex.Which.Code.Should().Be("VERIFICATION_ALREADY_PENDING");
     }
 }

@@ -495,9 +495,16 @@ public sealed class CatalogService(
 
     /// <summary>
     /// Retrieves full Product Detail Page (PDP) information including images, dynamic specifications, and seller summary.
+    /// Increments the product's real view counter for external visitors viewing an active listing.
     /// </summary>
-    public async Task<ProductDetailsResponse> GetProductByIdAsync(
+    public Task<ProductDetailsResponse> GetProductByIdAsync(
         int productId,
+        CancellationToken cancellationToken = default)
+        => GetProductByIdInternalAsync(productId, trackView: true, cancellationToken);
+
+    private async Task<ProductDetailsResponse> GetProductByIdInternalAsync(
+        int productId,
+        bool trackView,
         CancellationToken cancellationToken = default)
     {
         var product = await db.Products
@@ -519,6 +526,12 @@ public sealed class CatalogService(
             throw new NotFoundException($"Product with ID {productId} was not found.");
         }
 
+        // Count real public product views without inflating counts from the seller's own visits or admin moderation.
+        if (trackView && !product.IsDeleted && product.Status == ProductStatus.Active && !isOwnerOrAdmin)
+        {
+            await IncrementProductViewsAsync(product.Id, cancellationToken);
+        }
+
         var sellerReviewsCount = await db.Reviews
             .AsNoTracking()
             .CountAsync(r => r.SellerId == product.SellerId || (r.Product != null && r.Product.SellerId == product.SellerId), cancellationToken);
@@ -526,14 +539,35 @@ public sealed class CatalogService(
         return MapToProductDetails(product, sellerReviewsCount);
     }
 
+    private async Task IncrementProductViewsAsync(int productId, CancellationToken cancellationToken)
+    {
+        if (db.Database.IsRelational())
+        {
+            await db.Products
+                .Where(p => p.Id == productId)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(p => p.ViewsCount, p => p.ViewsCount + 1),
+                    cancellationToken);
+            return;
+        }
+
+        var trackedProduct = await db.Products.FirstOrDefaultAsync(p => p.Id == productId, cancellationToken);
+        if (trackedProduct is not null)
+        {
+            trackedProduct.ViewsCount++;
+            await db.SaveChangesAsync(cancellationToken);
+        }
+    }
+
     /// <summary>
     /// Retrieves lightweight product summary and key specifications for the Quick View modal window.
+    /// Increments the product's real view counter for external visitors viewing an active listing.
     /// </summary>
     public async Task<ProductQuickViewResponse> GetProductQuickViewAsync(
         int productId,
         CancellationToken cancellationToken = default)
     {
-        var details = await GetProductByIdAsync(productId, cancellationToken);
+        var details = await GetProductByIdInternalAsync(productId, trackView: true, cancellationToken);
         var shortDesc = details.Description.Length > 240
             ? $"{details.Description[..240]}..."
             : details.Description;
@@ -817,7 +851,7 @@ public sealed class CatalogService(
                 cancellationToken);
         }
 
-        return await GetProductByIdAsync(product.Id, cancellationToken);
+        return await GetProductByIdInternalAsync(product.Id, trackView: false, cancellationToken);
     }
 
     /// <summary>
@@ -942,7 +976,7 @@ public sealed class CatalogService(
                 cancellationToken);
         }
 
-        return await GetProductByIdAsync(product.Id, cancellationToken);
+        return await GetProductByIdInternalAsync(product.Id, trackView: false, cancellationToken);
     }
 
     /// <summary>
@@ -1022,7 +1056,7 @@ public sealed class CatalogService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        return await GetProductByIdAsync(productId, cancellationToken);
+        return await GetProductByIdInternalAsync(productId, trackView: false, cancellationToken);
     }
 
     /// <summary>
@@ -1054,7 +1088,8 @@ public sealed class CatalogService(
     }
 
     /// <summary>
-    /// Retrieves engagement statistics for a seller's product listing.
+    /// Retrieves real engagement statistics for a seller's product listing.
+    /// User/FOP accounts receive views and wishlist counts only; Company and Admin accounts also receive sales, revenue, and conversion.
     /// </summary>
     public async Task<ProductStatisticsResponse> GetProductStatisticsAsync(
         int productId,
@@ -1067,22 +1102,68 @@ public sealed class CatalogService(
             {
                 p.Id,
                 p.SellerId,
-                WishlistCount = db.Wishlists.Count(w => w.ProductId == p.Id),
-                SalesCount = db.OrderItems
-                    .Where(oi => oi.ProductId == p.Id && oi.OrderStatus != OrderStatus.Cancelled && oi.OrderStatus != OrderStatus.Returned)
-                    .Sum(oi => (int?)oi.Quantity) ?? 0
+                p.ViewsCount,
+                WishlistCount = db.Wishlists.Count(w => w.ProductId == p.Id)
             })
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException($"Product with ID {productId} was not found.");
 
         currentUser.EnsureOwner(product.SellerId);
 
+        var callerRoleId = currentUser.UserId.HasValue
+            ? await db.Users
+                .AsNoTracking()
+                .Where(u => u.Id == currentUser.UserId.Value)
+                .Select(u => u.RoleId)
+                .FirstOrDefaultAsync(cancellationToken)
+            : 0;
+
+        // Per specification: extended sales/revenue/conversion metrics are available to Company and Admin accounts only.
+        var isExtended = currentUser.IsAdmin || callerRoleId is 1 or 2;
+
+        if (!isExtended)
+        {
+            return new ProductStatisticsResponse
+            {
+                ProductId = product.Id,
+                IsExtendedAnalytics = false,
+                ViewsCount = product.ViewsCount,
+                WishlistAdditionsCount = product.WishlistCount
+            };
+        }
+
+        var validSales = await db.OrderItems
+            .AsNoTracking()
+            .Where(oi => oi.ProductId == product.Id
+                && oi.OrderStatus != OrderStatus.Cancelled
+                && oi.OrderStatus != OrderStatus.Returned
+                && oi.Order.OrderStatus != OrderStatus.Cancelled
+                && oi.Order.OrderStatus != OrderStatus.Returned)
+            .Select(oi => new
+            {
+                oi.OrderId,
+                oi.Quantity,
+                oi.PriceAtPurchase
+            })
+            .ToListAsync(cancellationToken);
+
+        var ordersCount = validSales.Select(s => s.OrderId).Distinct().Count();
+        var unitsSold = validSales.Sum(s => s.Quantity);
+        var revenueUah = validSales.Sum(s => s.PriceAtPurchase * s.Quantity);
+        var conversionRate = product.ViewsCount > 0
+            ? Math.Round((decimal)ordersCount / product.ViewsCount * 100m, 2)
+            : 0m;
+
         return new ProductStatisticsResponse
         {
             ProductId = product.Id,
-            ViewsCount = (product.WishlistCount + product.SalesCount + 1) * 10L,
+            IsExtendedAnalytics = true,
+            ViewsCount = product.ViewsCount,
             WishlistAdditionsCount = product.WishlistCount,
-            CompletedSalesCount = product.SalesCount
+            OrdersCount = ordersCount,
+            CompletedSalesCount = unitsSold,
+            RevenueUah = revenueUah,
+            ConversionRatePercent = conversionRate
         };
     }
 

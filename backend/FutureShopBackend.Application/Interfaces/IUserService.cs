@@ -1,5 +1,6 @@
 using FutureShopBackend.Application.DTO.Common;
 using FutureShopBackend.Application.DTO.Users;
+using FutureShopBackend.Domain.Enums;
 
 namespace FutureShopBackend.Application.Interfaces;
 
@@ -12,7 +13,14 @@ public interface IUserService
     Task<UserProfileResponse> UpdateMyProfileAsync(UpdateProfileRequest request, CancellationToken cancellationToken = default);
     Task<MessageResponse> ChangePasswordAsync(ChangePasswordRequest request, CancellationToken cancellationToken = default);
     Task<SellerVerificationResponse> SubmitVerificationAsync(SubmitSellerVerificationRequest request, CancellationToken cancellationToken = default);
-    Task<SellerAnalyticsResponse> GetMySellerAnalyticsAsync(CancellationToken cancellationToken = default);
+    Task<SellerAnalyticsResponse> GetMySellerAnalyticsAsync(
+        AnalyticsPeriod period = AnalyticsPeriod.Month,
+        int topLimit = 5,
+        CancellationToken cancellationToken = default);
+    Task<SellerAnalyticsResponse> GetMyExtendedSellerAnalyticsAsync(
+        AnalyticsPeriod period = AnalyticsPeriod.Month,
+        int topLimit = 5,
+        CancellationToken cancellationToken = default);
     Task DeactivateMyAccountAsync(CancellationToken cancellationToken = default);
 }
 

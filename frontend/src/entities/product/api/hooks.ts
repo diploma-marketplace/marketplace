@@ -35,3 +35,15 @@ export function useQuickView(id: number, enabled: boolean) {
     placeholderData: keepPreviousData,
   });
 }
+
+export function useProductDetails(id: number | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ['product', id, 'details'],
+    queryFn: ({ signal }) => fetchProductDetails(id!, signal),
+    enabled: enabled && id !== undefined,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
