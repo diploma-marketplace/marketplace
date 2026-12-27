@@ -2,7 +2,9 @@ using FutureShopBackend.Domain.Entities;
 using FutureShopBackend.Domain.Enums;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using System.Text.Json;
 
 namespace FutureShopBackend.Infrastructure.Persistence;
 
@@ -35,6 +37,18 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
     // Converts an Enum value to a lowercase string representation ("pending", "fop", "new", etc.)
     private static ValueConverter<TEnum, string> Lower<TEnum>() where TEnum : struct, Enum
         => new(v => v.ToString().ToLowerInvariant(), s => Enum.Parse<TEnum>(s, true));
+
+    // Persists List<string> collections as JSON text so PostgreSQL and EF InMemory behave identically.
+    private static readonly ValueConverter<List<string>, string> StringListJsonConverter = new(
+        v => JsonSerializer.Serialize(v ?? new List<string>(), (JsonSerializerOptions?)null),
+        v => string.IsNullOrWhiteSpace(v)
+            ? new List<string>()
+            : JsonSerializer.Deserialize<List<string>>(v, (JsonSerializerOptions?)null) ?? new List<string>());
+
+    private static readonly ValueComparer<List<string>> StringListValueComparer = new(
+        (c1, c2) => (c1 ?? new List<string>()).SequenceEqual(c2 ?? new List<string>()),
+        c => (c ?? new List<string>()).Aggregate(0, (a, v) => HashCode.Combine(a, v.GetHashCode())),
+        c => (c ?? new List<string>()).ToList());
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -160,6 +174,17 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
         {
             e.ToTable("attributes");
             e.Property(a => a.Name).IsRequired().HasMaxLength(150);
+            e.Property(a => a.Unit).HasMaxLength(32);
+            e.Property(a => a.DataType).HasConversion(Lower<AttributeDataType>()).HasMaxLength(20)
+                .HasDefaultValue(AttributeDataType.Text)
+                .HasSentinel(AttributeDataType.Text);
+            e.Property(a => a.IsRequired).HasDefaultValue(false);
+            e.Property(a => a.IsFilterable).HasDefaultValue(true).HasSentinel(true);
+            e.Property(a => a.IsComparable).HasDefaultValue(true).HasSentinel(true);
+            e.Property(a => a.AllowedValues)
+                .HasConversion(StringListJsonConverter, StringListValueComparer)
+                .HasColumnType("text")
+                .HasDefaultValueSql("'[]'");
 
             e.HasOne(a => a.Category).WithMany(c => c.Attributes)
                 .HasForeignKey(a => a.CategoryId).OnDelete(DeleteBehavior.Cascade);
@@ -284,6 +309,10 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             e.Property(r => r.TargetType).HasConversion(Lower<ReportTargetType>()).HasMaxLength(20);
             e.Property(r => r.Reason).IsRequired().HasMaxLength(200);
             e.Property(r => r.Comment).HasColumnType("text");
+            e.Property(r => r.ScreenshotUrls)
+                .HasConversion(StringListJsonConverter, StringListValueComparer)
+                .HasColumnType("text")
+                .HasDefaultValueSql("'[]'");
             e.Property(r => r.Status).HasConversion(Lower<ReportStatus>()).HasMaxLength(20)
                 .HasDefaultValue(ReportStatus.Pending);
             e.Property(r => r.CreatedAt).HasDefaultValueSql("now()");

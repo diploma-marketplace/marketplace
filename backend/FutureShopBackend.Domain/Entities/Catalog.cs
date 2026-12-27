@@ -104,6 +104,12 @@ namespace FutureShopBackend.Domain.Entities
         public Category Category { get; set; } = null!;
 
         public string Name { get; set; } = string.Empty;
+        public string? Unit { get; set; }
+        public AttributeDataType DataType { get; set; } = AttributeDataType.Text;
+        public bool IsRequired { get; set; }
+        public bool IsFilterable { get; set; } = true;
+        public bool IsComparable { get; set; } = true;
+        public List<string> AllowedValues { get; set; } = new();
 
         public ICollection<ProductAttributeValue> Values { get; set; } = new List<ProductAttributeValue>();
     }
