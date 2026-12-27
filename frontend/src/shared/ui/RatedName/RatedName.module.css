@@ -1,0 +1,31 @@
+.root {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.rating {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.star {
+  width: 1em;
+  height: 1em;
+  fill: var(--color-button);
+}
+
+.count {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
