@@ -21,4 +21,9 @@ public interface IPhotoUploadService
     /// Validates and saves a batch of photo files to local storage, returning their relative URL paths.
     /// </summary>
     Task<IReadOnlyList<string>> UploadPhotosAsync(IEnumerable<IFormFile> files, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Validates and saves a batch of photo files into a specific allowed upload subfolder (e.g. "products", "reports").
+    /// </summary>
+    Task<IReadOnlyList<string>> UploadPhotosAsync(IEnumerable<IFormFile> files, string subfolder, CancellationToken cancellationToken = default);
 }

@@ -6,17 +6,45 @@ using FutureShopBackend.Application.Interfaces;
 using FutureShopBackend.Domain.Entities;
 using FutureShopBackend.Domain.Enums;
 using FutureShopBackend.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace FutureShopBackend.Infrastructure.Services;
 
 /// <summary>
-/// Implements user complaint and moderation report submission.
+/// Implements user complaint and moderation report submission with optional evidence screenshot support.
 /// </summary>
 public sealed class ReportService(
     AppDbContext db,
-    ICurrentUserService currentUser) : IReportService
+    ICurrentUserService currentUser,
+    IPhotoUploadService? photoUploadService = null) : IReportService
 {
+    public const int MaxScreenshotsPerReport = 5;
+
+    public async Task<IReadOnlyList<string>> UploadReportScreenshotsAsync(
+        IFormFileCollection files,
+        CancellationToken cancellationToken = default)
+    {
+        if (currentUser.UserId is null)
+        {
+            throw new UnauthorizedException("Authentication is required to upload report screenshots.");
+        }
+
+        if (files is null || files.Count == 0)
+        {
+            throw new BadRequestException("At least one screenshot image is required.", "EMPTY_FILE_LIST");
+        }
+
+        if (files.Count > MaxScreenshotsPerReport)
+        {
+            throw new BadRequestException(
+                $"A report cannot include more than {MaxScreenshotsPerReport} screenshots.",
+                "MAX_SCREENSHOT_COUNT_EXCEEDED");
+        }
+
+        var uploader = photoUploadService ?? new PhotoUploadService();
+        return await uploader.UploadPhotosAsync(files, "reports", cancellationToken);
+    }
     public async Task<ReportDetailsDto> CreateReportAsync(
         CreateReportRequest request,
         CancellationToken cancellationToken = default)
@@ -116,6 +144,8 @@ public sealed class ReportService(
             throw new BadRequestException("You have already submitted a report for this target.");
         }
 
+        var screenshotUrls = ValidateAndNormalizeScreenshotUrls(request.ScreenshotUrls);
+
         var report = new Report
         {
             UserId = userId,
@@ -123,6 +153,7 @@ public sealed class ReportService(
             TargetId = request.TargetId,
             Reason = reason,
             Comment = comment,
+            ScreenshotUrls = screenshotUrls,
             Status = ReportStatus.Pending,
             CreatedAt = DateTime.UtcNow
         };
@@ -145,6 +176,7 @@ public sealed class ReportService(
             TargetId = report.TargetId,
             Reason = report.Reason,
             Description = report.Comment,
+            ScreenshotUrls = report.ScreenshotUrls.ToList(),
             Status = report.Status,
             CreatedAt = new DateTimeOffset(DateTime.SpecifyKind(report.CreatedAt, DateTimeKind.Utc))
         };
@@ -168,23 +200,28 @@ public sealed class ReportService(
 
         var totalCount = await baseQuery.CountAsync(cancellationToken);
 
-        var items = await baseQuery
+        var rawItems = await baseQuery
+            .Include(r => r.User)
             .OrderByDescending(r => r.CreatedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        var items = rawItems
             .Select(r => new ReportDetailsDto
             {
                 Id = r.Id,
                 ReporterId = r.UserId,
-                ReporterEmail = r.User.Email ?? string.Empty,
+                ReporterEmail = r.User?.Email ?? string.Empty,
                 TargetType = r.TargetType,
                 TargetId = r.TargetId,
                 Reason = r.Reason,
                 Description = r.Comment,
+                ScreenshotUrls = r.ScreenshotUrls.ToList(),
                 Status = r.Status,
                 CreatedAt = new DateTimeOffset(DateTime.SpecifyKind(r.CreatedAt, DateTimeKind.Utc))
             })
-            .ToListAsync(cancellationToken);
+            .ToList();
 
         return new PagedResponse<ReportDetailsDto>
         {
@@ -230,9 +267,61 @@ public sealed class ReportService(
             TargetId = report.TargetId,
             Reason = report.Reason,
             Description = report.Comment,
+            ScreenshotUrls = report.ScreenshotUrls.ToList(),
             Status = report.Status,
             ModeratorNote = request.ModeratorNote,
             CreatedAt = new DateTimeOffset(DateTime.SpecifyKind(report.CreatedAt, DateTimeKind.Utc))
         };
+    }
+
+    private static List<string> ValidateAndNormalizeScreenshotUrls(IReadOnlyList<string>? screenshotUrls)
+    {
+        if (screenshotUrls is null || screenshotUrls.Count == 0)
+        {
+            return [];
+        }
+
+        var normalized = new List<string>(screenshotUrls.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var raw in screenshotUrls)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            var trimmed = raw.Trim();
+            if (trimmed.Length > 500)
+            {
+                throw new BadRequestException("Screenshot URL cannot exceed 500 characters.", "INVALID_SCREENSHOT_URL");
+            }
+
+            var isSafeRelativeUpload = trimmed.StartsWith("/uploads/", StringComparison.OrdinalIgnoreCase)
+                && !trimmed.Contains("..", StringComparison.Ordinal);
+            var isValidHttpUrl = Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
+                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+
+            if (!isSafeRelativeUpload && !isValidHttpUrl)
+            {
+                throw new BadRequestException(
+                    "Each screenshot URL must be a valid HTTP(S) URL or an uploaded '/uploads/...' image path.",
+                    "INVALID_SCREENSHOT_URL");
+            }
+
+            if (seen.Add(trimmed))
+            {
+                normalized.Add(trimmed);
+            }
+        }
+
+        if (normalized.Count > MaxScreenshotsPerReport)
+        {
+            throw new BadRequestException(
+                $"A report cannot include more than {MaxScreenshotsPerReport} screenshots.",
+                "MAX_SCREENSHOT_COUNT_EXCEEDED");
+        }
+
+        return normalized;
     }
 }
