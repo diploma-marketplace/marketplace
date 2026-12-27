@@ -18,3 +18,5 @@ export { Switch } from './Switch';
 export { Badge } from './Badge';
 export { Drawer } from './Drawer';
 export { ConfirmDialog } from './ConfirmDialog';
+export { StarRating, StarRatingInput } from './StarRating';
+export { RatedName } from './RatedName';

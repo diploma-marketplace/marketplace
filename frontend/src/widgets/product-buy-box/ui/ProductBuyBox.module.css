@@ -12,8 +12,20 @@
 }
 
 .rating {
-    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    align-self: flex-start;
     font-weight: 600;
+}
+
+.rating:hover {
+    text-decoration: underline;
+}
+
+.seller {
+    margin: 0;
 }
 
 .muted {
