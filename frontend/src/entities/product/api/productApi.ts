@@ -10,20 +10,16 @@ import {
 } from './mockApi';
 import type {
   Product,
-  ProductDetails,
   ProductFacets,
   ProductQuery,
+  ProductsPage,
   ProductQuickView,
-  ProductsPage, SellerType,
-  SortKey
-} from '../model/types';
-import {type ApiProductDetails, mapProductDetails} from "@/entities/product/api/mapProductDetails.ts";
-import {request} from "@/shared/api";
-import {mockFetchProductDetails} from "@/entities/product/api/mockDetails.ts";
   SellerType,
-  SortKey, ProductInput, ProductDetails,
+  SortKey, ProductInput, ProductDetails, ProductPageDetails,
 } from '../model/types';
 import {request} from "@/shared/api";
+import { type ApiProductDetails, mapProductDetails } from './mapProductDetails';
+import { mockFetchProductPage } from './mockDetails';
 
 interface ProductCardDto {
   id: number;
@@ -155,11 +151,12 @@ export async function fetchFacets(category?: string): Promise<ProductFacets> {
     },
   };
 }
-export async function fetchProductDetails(
-    id: number,
-    signal?: AbortSignal,
-): Promise<ProductDetails> {
-  if (USE_MOCKS) return mockFetchProductDetails(id, signal);
+
+export async function fetchProductPage(
+  id: number,
+  signal?: AbortSignal,
+): Promise<ProductPageDetails> {
+  if (USE_MOCKS) return mockFetchProductPage(id, signal);
   const dto = await request<ApiProductDetails>(`/products/${id}`, { signal });
   return mapProductDetails(dto);
 }

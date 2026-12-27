@@ -1,10 +1,10 @@
-import type { ProductDetails } from '@/entities/product';
+import type { ProductPageDetails } from '@/entities/product';
 import { useProductActions } from '@/features/product-actions';
 import { formatPrice } from '@/shared/lib';
 import { Button } from '@/shared/ui';
 import styles from './ProductBuyBox.module.css';
 
-export function ProductBuyBox({ product }: { product: ProductDetails }) {
+export function ProductBuyBox({ product }: { product: ProductPageDetails }) {
   const actions = useProductActions({
     id: product.id,
     sellerId: product.seller.id,

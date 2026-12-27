@@ -111,7 +111,7 @@ export interface ProductQuickView {
   seller: ProductSellerSummary;
 }
 
-export interface ProductDetails {
+export interface ProductPageDetails {
   id: number;
   title: string;
   description: string;

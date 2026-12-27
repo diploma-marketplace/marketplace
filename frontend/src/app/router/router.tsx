@@ -9,31 +9,24 @@ import { ErrorPage, NotFoundPage } from '@/pages/errors';
 import {ADMIN_PATH} from "@/shared/config/routes.ts";
 import {RequireAdmin} from "@/features/auth";
 
-
 export const router = createBrowserRouter([
   {
     path: '/',
-    element: <MainLayout/>,
-    errorElement: <ErrorPage/>, // last resort, no header/footer
+    element: <MainLayout />,
+    errorElement: <ErrorPage />, // last resort, no header/footer
     children: [
       {
-        errorElement: <ErrorPage/>, //used for every page below, header and footer stay
+        errorElement: <ErrorPage />, //used for every page below, header and footer stay
         children: [
           {
-            element: <SidebarLayout/>,
+            element: <SidebarLayout />,
             children: [
-              {index: true, element: <HomePage/>},
-              {path: 'catalog', element: <CatalogPage/>},
+              { index: true, element: <HomePage /> },
+              { path: 'catalog', element: <CatalogPage /> },
             ],
           },
-          {path: 'profile', element: <ProfilePage/>},
-          { path: 'product/:id', element: <ProductPage /> },
-          {path: 'terms', element: <TermsPage/>},
-          {path: 'privacy', element: <PrivacyPage/>},
-          {path: 'cookies', element: <CookiesPage/>},
-          {path: 'prohibited-items', element: <ProhibitedItemsPage/>},
-          {path: '*', element: <NotFoundPage/>},
           { path: 'profile', element: <ProfilePage /> },
+          { path: 'product/:id', element: <ProductPage /> },
           { path: 'terms', element: <TermsPage /> },
           { path: 'privacy', element: <PrivacyPage /> },
           { path: 'cookies', element: <CookiesPage /> },

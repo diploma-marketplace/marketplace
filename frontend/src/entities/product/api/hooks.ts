@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import {fetchFacets, fetchProductDetails, fetchProducts, fetchQuickView} from './productApi';
+import {fetchFacets, fetchProductDetails, fetchProductPage, fetchProducts, fetchQuickView} from './productApi';
 import type { ProductQuery } from '../model/types';
 
 export function useProducts(query: ProductQuery) {
@@ -21,7 +21,7 @@ export function useFacets(category?: string) {
 export function useProduct(id: number | undefined) {
   return useQuery({
     queryKey: ['product', id],
-    queryFn: ({ signal }) => fetchProductDetails(id as number, signal),
+    queryFn: ({ signal }) => fetchProductPage(id as number, signal),
     enabled: id !== undefined && Number.isFinite(id),
   });
 }

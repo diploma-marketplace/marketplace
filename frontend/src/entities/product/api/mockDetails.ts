@@ -1,5 +1,5 @@
 import { mockProducts } from '../model/mocks';
-import type { ProductDetails } from '../model/types';
+import type { ProductPageDetails } from '../model/types';
 
 function delay(ms: number, signal?: AbortSignal) {
     return new Promise<void>((resolve, reject) => {
@@ -23,10 +23,10 @@ export class ProductNotFoundError extends Error {
     }
 }
 
-export async function mockFetchProductDetails(
+export async function mockFetchProductPage(
     id: number,
     signal?: AbortSignal,
-): Promise<ProductDetails> {
+): Promise<ProductPageDetails> {
     await delay(300, signal);
     const p = mockProducts.find((item) => item.id === id);
     if (!p) throw new ProductNotFoundError();

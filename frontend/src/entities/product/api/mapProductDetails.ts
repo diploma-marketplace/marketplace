@@ -1,4 +1,4 @@
-import type { Condition, ProductDetails, SellerType } from '../model/types';
+import type { Condition, ProductPageDetails, SellerType } from '../model/types';
 
 type ApiSellerType = 'FOP' | 'Company' | 'Marketplace' | 'ThirdParty' | 'Individual';
 
@@ -42,7 +42,7 @@ const SELLER_TYPES: Record<ApiSellerType, SellerType> = {
   Individual: 'fop',
 };
 
-export function mapProductDetails(dto: ApiProductDetails): ProductDetails {
+export function mapProductDetails(dto: ApiProductDetails): ProductPageDetails {
   const condition: Condition = dto.condition === 'Used' ? 'used' : 'new';
 
   return {
