@@ -66,5 +66,130 @@
     "table": {
       "showing": "Showing {{from}}-{{to}} of {{total}}"
     }
+  },
+  "checkout": {
+    "title": "Checkout",
+    "step": "Step {{number}}",
+    "deliveryTitle": "Delivery and contact details",
+    "deliveryMethod": "Delivery method",
+    "recipientTitle": "Recipient and address",
+    "delivery": {
+      "Courier": {
+        "title": "Courier",
+        "hint": "To your address",
+        "addressLabel": "Street, building, apartment"
+      },
+      "PostOffice": {
+        "title": "Post office / locker",
+        "hint": "Collect from a postal branch",
+        "addressLabel": "Branch or locker number"
+      },
+      "Pickup": {
+        "title": "Pickup",
+        "hint": "From a pickup point",
+        "addressLabel": "Pickup point"
+      }
+    },
+    "fields": {
+      "fullName": "Full name",
+      "phone": "Phone number",
+      "city": "City",
+      "notes": "Notes (optional)"
+    },
+    "paymentTitle": "Payment method",
+    "payment": {
+      "TestCard": {
+        "title": "Test card payment",
+        "hint": "Simulation only, no real money"
+      },
+      "CashOnDelivery": {
+        "title": "Pay on delivery",
+        "hint": "Pay when your order arrives"
+      }
+    },
+    "summaryTitle": "Order summary",
+    "quantity": "Qty {{quantity}}",
+    "total": "Total (items: {{quantity}})",
+    "goToPayment": "Continue to payment",
+    "placeOrder": "Place order",
+    "creating": "Placing order…",
+    "loginRequired": "Log in to check out.",
+    "orderHistory": "Order history",
+    "continueShopping": "Continue shopping",
+    "modal": {
+      "title": "Test payment",
+      "close": "Close",
+      "testMode": "Test mode: no card details are needed or stored.",
+      "amount": "Amount due",
+      "simulateSuccess": "Successful payment",
+      "simulateError": "Simulate error",
+      "processing": "Processing payment…",
+      "successTitle": "Order paid",
+      "successText": "The test payment went through. Orders: {{numbers}}.",
+      "failureTitle": "Payment failed",
+      "failureText": "Orders {{numbers}} were created but not paid. Nothing was charged.",
+      "retry": "Try again",
+      "later": "Later"
+    },
+    "placed": {
+      "title": "Order confirmed",
+      "awaitingTitle": "Order awaiting payment",
+      "order": "Order {{number}}",
+      "paid": "Paid",
+      "unpaid": "Not paid",
+      "onDelivery": "Pay on delivery",
+      "cancelled": "Cancelled"
+    },
+    "errors": {
+      "required": "This field is required",
+      "nameShort": "At least 2 characters",
+      "phone": "Enter a valid phone number",
+      "invalid": "Check this field",
+      "CART_EMPTY": "Your cart is empty.",
+      "INSUFFICIENT_STOCK": "Some items are no longer available in that quantity.",
+      "BUYER_ROLE_REQUIRED": "Only buyer accounts can place orders.",
+      "VALIDATION_ERROR": "Check the form fields.",
+      "NETWORK_ERROR": "Cannot reach the server. Try again.",
+      "ORDER_ALREADY_PAID": "This order is already paid.",
+      "ORDER_NOT_PAYABLE": "This order can no longer be paid.",
+      "UNAUTHORIZED": "Your session has expired. Log in again.",
+      "NOT_FOUND": "Order not found.",
+      "FORBIDDEN": "You do not have access to this order.",
+      "generic": "Something went wrong. Try again."
+    }
+  },
+  "orders": {
+    "title": "My orders",
+    "filter": "Order status",
+    "allStatuses": "All statuses",
+    "empty": "You have no orders yet.",
+    "emptyFiltered": "No orders with this status.",
+    "number": "Order {{number}}",
+    "itemsCount": "items: {{quantity}}",
+    "back": "Back to my orders",
+    "loginRequired": "Log in to see the order.",
+    "date": "Date",
+    "seller": "Seller",
+    "paymentMethod": "Payment method",
+    "paymentState": "Payment",
+    "deliveryTo": "Delivery and recipient",
+    "tracking": "Tracking number",
+    "total": "Total",
+    "status": {
+      "Created": "Created",
+      "Paid": "Paid",
+      "ConfirmedBySeller": "Confirmed by seller",
+      "Shipped": "Shipped",
+      "Delivered": "Delivered",
+      "Completed": "Completed",
+      "Cancelled": "Cancelled",
+      "Returned": "Returned"
+    },
+    "payment": {
+      "Pending": "Not paid",
+      "Succeeded": "Paid",
+      "Failed": "Payment failed",
+      "Refunded": "Refunded"
+    }
   }
 }
