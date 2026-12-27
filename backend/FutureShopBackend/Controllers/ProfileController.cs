@@ -1,3 +1,4 @@
+using FutureShopBackend.Api.Auth;
 using FutureShopBackend.Application.DTO.Common;
 using FutureShopBackend.Application.DTO.Users;
 using FutureShopBackend.Application.Interfaces;
@@ -15,7 +16,8 @@ namespace FutureShopBackend.Api.Controllers;
 [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status500InternalServerError)]
 public class ProfileController(
     IUserService userService,
-    ISellerService sellerService) : ControllerBase
+    ISellerService sellerService,
+    IAuthService? authService = null) : ControllerBase
 {
     /// <summary>
     /// Retrieves the full private profile of the currently authenticated user or company.
@@ -46,11 +48,15 @@ public class ProfileController(
         CancellationToken cancellationToken)
     {
         var profile = await userService.UpdateMyProfileAsync(request, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(request.NewPassword) && HttpContext is not null && authService is not null)
+        {
+            await SessionCookieHelper.RotateCurrentSessionAsync(HttpContext, authService, cancellationToken);
+        }
         return Ok(profile);
     }
 
     /// <summary>
-    /// Changes the password of the currently authenticated user account.
+    /// Changes the password of the currently authenticated user account and rotates the active session cookie.
     /// </summary>
     /// <param name="request">Current and new password.</param>
     /// <param name="cancellationToken">Request cancellation token.</param>
@@ -64,6 +70,10 @@ public class ProfileController(
         CancellationToken cancellationToken)
     {
         var result = await userService.ChangePasswordAsync(request, cancellationToken);
+        if (HttpContext is not null && authService is not null)
+        {
+            await SessionCookieHelper.RotateCurrentSessionAsync(HttpContext, authService, cancellationToken);
+        }
         return Ok(result);
     }
 

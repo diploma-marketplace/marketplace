@@ -1,4 +1,5 @@
 using FutureShopBackend.Api.Attributes;
+using FutureShopBackend.Api.Auth;
 using FutureShopBackend.Application.DTO.Common;
 using FutureShopBackend.Application.DTO.Users;
 using FutureShopBackend.Application.Interfaces;
@@ -14,7 +15,7 @@ namespace FutureShopBackend.Api.Controllers;
 [Route("api/users")]
 [Produces("application/json")]
 [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status500InternalServerError)]
-public class UsersController(IUserService userService) : ControllerBase
+public class UsersController(IUserService userService, IAuthService? authService = null) : ControllerBase
 {
     /// <summary>
     /// Retrieves the full private profile of the currently authenticated user or company.
@@ -45,6 +46,10 @@ public class UsersController(IUserService userService) : ControllerBase
         CancellationToken cancellationToken)
     {
         var profile = await userService.UpdateMyProfileAsync(request, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(request.NewPassword) && HttpContext is not null && authService is not null)
+        {
+            await SessionCookieHelper.RotateCurrentSessionAsync(HttpContext, authService, cancellationToken);
+        }
         return Ok(profile);
     }
 
@@ -63,6 +68,10 @@ public class UsersController(IUserService userService) : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await userService.ChangePasswordAsync(request, cancellationToken);
+        if (HttpContext is not null && authService is not null)
+        {
+            await SessionCookieHelper.RotateCurrentSessionAsync(HttpContext, authService, cancellationToken);
+        }
         return Ok(result);
     }
 
