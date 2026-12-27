@@ -1,5 +1,6 @@
 using FutureShopBackend.Domain.Enums;
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace FutureShopBackend.Application.DTO.Auth;
 
@@ -99,7 +100,38 @@ public sealed record LoginRequest
 }
 
 /// <summary>
-/// Request payload for confirming email or phone verification code.
+/// Request payload for requesting or resending an email verification message.
+/// </summary>
+public sealed record RequestEmailVerificationRequest
+{
+    /// <summary>Account email address to verify.</summary>
+    /// <example>user@futuremarket.ua</example>
+    [Required]
+    [EmailAddress]
+    [StringLength(256)]
+    public required string Email { get; init; }
+}
+
+/// <summary>
+/// Request payload for confirming an account email address with a one-time cryptographic token.
+/// </summary>
+public sealed record ConfirmEmailRequest
+{
+    /// <summary>Account email address being confirmed.</summary>
+    /// <example>user@futuremarket.ua</example>
+    [Required]
+    [EmailAddress]
+    [StringLength(256)]
+    public required string Email { get; init; }
+
+    /// <summary>One-time verification token received via email.</summary>
+    [Required]
+    [StringLength(128, MinimumLength = 16)]
+    public required string Token { get; init; }
+}
+
+/// <summary>
+/// Request payload for confirming email or phone verification code/token.
 /// </summary>
 public sealed record VerifyContactRequest
 {
@@ -109,11 +141,15 @@ public sealed record VerifyContactRequest
     [StringLength(32)]
     public required string Channel { get; init; }
 
-    /// <summary>One-time confirmation code sent to the user.</summary>
-    /// <example>482910</example>
+    /// <summary>One-time confirmation token or code sent to the user.</summary>
     [Required]
-    [StringLength(16, MinimumLength = 4)]
+    [StringLength(128, MinimumLength = 4)]
     public required string Code { get; init; }
+
+    /// <summary>Optional email address when confirming unauthenticated via email channel.</summary>
+    [EmailAddress]
+    [StringLength(256)]
+    public string? Email { get; init; }
 }
 
 /// <summary>
@@ -168,6 +204,9 @@ public sealed record AuthSessionResponse
     /// <summary>Primary RBAC role (User, Company, Admin).</summary>
     public UserRole Role { get; init; }
 
+    /// <summary>Whether the user's email address has been confirmed.</summary>
+    public bool EmailConfirmed { get; init; }
+
     /// <summary>Current account lifecycle status.</summary>
     public AccountStatus AccountStatus { get; init; }
 
@@ -182,4 +221,8 @@ public sealed record AuthSessionResponse
 
     /// <summary>Session expiration timestamp in UTC.</summary>
     public DateTimeOffset ExpiresAt { get; init; }
+
+    /// <summary>Internal security stamp embedded into the server-side session ticket; never serialized to clients.</summary>
+    [JsonIgnore]
+    public string SecurityStamp { get; init; } = string.Empty;
 }
