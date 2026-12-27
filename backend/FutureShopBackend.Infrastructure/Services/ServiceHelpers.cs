@@ -41,6 +41,20 @@ internal static class ServiceHelpers
         }
     }
 
+    /// <summary>
+    /// Blocks sensitive account actions until the user has confirmed their email address.
+    /// Platform administrators are exempt.
+    /// </summary>
+    public static void EnsureEmailConfirmed(ApplicationUser user)
+    {
+        if (user.RoleId != 1 && !user.EmailConfirmed)
+        {
+            throw new ForbiddenException(
+                "Please confirm your email address before performing this action.",
+                "EMAIL_NOT_VERIFIED");
+        }
+    }
+
     public static UserRole MapIdToRole(int roleId) => roleId switch
     {
         1 => UserRole.Admin,

@@ -99,6 +99,15 @@ public sealed class UserService(
                     "CURRENT_PASSWORD_REQUIRED");
             }
 
+            var complexityErrors = AuthSecurityHelpers.ValidatePasswordComplexity(request.NewPassword);
+            if (complexityErrors.Count > 0)
+            {
+                throw new BadRequestException(
+                    "Password does not meet security requirements.",
+                    "VALIDATION_ERROR",
+                    new Dictionary<string, string[]> { ["password"] = complexityErrors.ToArray() });
+            }
+
             var passwordResult = await userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
             if (!passwordResult.Succeeded)
             {
@@ -110,6 +119,9 @@ public sealed class UserService(
                         ["password"] = passwordResult.Errors.Select(e => e.Description).ToArray()
                     });
             }
+
+            // Rotate security stamp so all other active sessions for this user are revoked immediately.
+            await userManager.UpdateSecurityStampAsync(user);
         }
 
         user.FullName = request.FullName.Trim();
@@ -169,6 +181,15 @@ public sealed class UserService(
         var user = await userManager.FindByIdAsync(userId.ToString())
             ?? throw new UnauthorizedException();
 
+        var complexityErrors = AuthSecurityHelpers.ValidatePasswordComplexity(request.NewPassword);
+        if (complexityErrors.Count > 0)
+        {
+            throw new BadRequestException(
+                "Password does not meet security requirements.",
+                "VALIDATION_ERROR",
+                new Dictionary<string, string[]> { ["newPassword"] = complexityErrors.ToArray() });
+        }
+
         var result = await userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
         if (!result.Succeeded)
         {
@@ -180,6 +201,9 @@ public sealed class UserService(
                     ["password"] = result.Errors.Select(e => e.Description).ToArray()
                 });
         }
+
+        // Rotate security stamp so all other active sessions are invalidated immediately.
+        await userManager.UpdateSecurityStampAsync(user);
 
         return new MessageResponse { Message = "Password changed successfully." };
     }
@@ -196,6 +220,8 @@ public sealed class UserService(
 
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken)
             ?? throw new UnauthorizedException();
+
+        ServiceHelpers.EnsureEmailConfirmed(user);
 
         if (user.VerificationStatus == VerificationStatus.Pending)
         {
