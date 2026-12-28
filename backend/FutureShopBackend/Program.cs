@@ -1,5 +1,6 @@
 using FutureShopBackend.Api;
 using FutureShopBackend.Api.Auth;
+using FutureShopBackend.Api.Behavior;
 using FutureShopBackend.Api.Hubs;
 using FutureShopBackend.Api.Middleware;
 using FutureShopBackend.Application.DTO.Common;
@@ -29,6 +30,8 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 });
 
 builder.Services.AddAuthorization();
+builder.Services.Configure<BehaviorCookieOptions>(
+    builder.Configuration.GetSection(BehaviorCookieOptions.SectionName));
 
 // Rate limiting for authentication endpoints (brute-force and email-spam protection, partitioned per client IP).
 builder.Services.AddRateLimiter(options =>
@@ -227,6 +230,7 @@ app.UseStaticFiles();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<BehaviorCookieMiddleware>();
 app.MapControllers();
 app.MapHub<ChatHub>("/hubs/chat");
 
