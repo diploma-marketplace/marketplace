@@ -61,3 +61,24 @@ public sealed record ImportRowValidationResult
     public ValidatedImportRow? ValidatedRow { get; init; }
     public IReadOnlyList<ImportRowError> Errors { get; init; } = [];
 }
+
+/// <summary>
+/// Outcome of upserting a single validated import row by SKU.
+/// </summary>
+public enum ImportUpsertOutcome
+{
+    Created,
+    Updated,
+    Skipped
+}
+
+/// <summary>
+/// Result of creating, updating, or skipping a product from a validated import row.
+/// </summary>
+public sealed record ImportUpsertItemResult
+{
+    public int RowNumber { get; init; }
+    public required string Sku { get; init; }
+    public int ProductId { get; init; }
+    public ImportUpsertOutcome Outcome { get; init; }
+}
