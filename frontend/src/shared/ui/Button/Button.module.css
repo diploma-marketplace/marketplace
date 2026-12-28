@@ -32,6 +32,15 @@
   border-color: var(--color-error);
 }
 
+.report{
+  background: transparent;
+  color: var(--color-error);
+  border-color: var(--color-error);
+  width: fit-content;
+  height: fit-content;
+  font-size: var(--font-size-sm);
+}
+
 .ghost:hover {
   text-decoration: underline;
 }

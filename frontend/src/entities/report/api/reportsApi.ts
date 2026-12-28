@@ -13,6 +13,18 @@ export interface ReportsSummary {
   isMock: boolean;
 }
 
+export type ReportApiTarget = 'Product' | 'Review' | 'User';
+
+export interface CreateReportInput {
+  targetType: ReportApiTarget;
+  targetId: number;
+  reason: string;
+  description?: string;
+}
+
+export const createReport = (input: CreateReportInput) =>
+    request<void>('/reports', { method: 'POST', body: input });
+
 let memoryMocks: ReportItem[] = [...INITIAL_MOCK_REPORTS];
 
 function applyFilters(items: ReportItem[], filter?: ReportsFilter): ReportItem[] {

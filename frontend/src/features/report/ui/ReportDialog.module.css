@@ -1,0 +1,63 @@
+.reasons { margin: var(--space-4) 0; padding: 0; border: 0; }
+.reasons legend, .details label {
+    margin-bottom: var(--space-2);
+    padding: 0;
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+}
+.reason {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: 5px 0;
+    cursor: pointer;
+}
+.reason input {
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    border: 1px solid var(--color-border);
+    border-radius: 50%;
+    background: var(--color-bg);
+}
+.reason input:checked {
+    border: 2px solid var(--color-button);
+    background: radial-gradient(var(--color-button) 40%, transparent 45%);
+}
+.reason input:focus-visible { outline: 2px solid var(--color-button); outline-offset: 2px; }
+
+.details textarea { padding-bottom: var(--space-5); resize: none; }
+.details p { margin-top: -28px; text-align: right; pointer-events: none; }
+
+.note {
+    margin: var(--space-5) 0 0;
+    padding-bottom: var(--space-4);
+    border-bottom: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+}
+.actions { display: flex; gap: var(--space-4); margin-top: var(--space-4); }
+.actions button { min-height: 44px; border-radius: var(--radius-full); font-weight: 600; }
+.actions .cancel { width: 140px; background: transparent; color: var(--color-text); }
+.actions .submit { flex: 1; border-color: transparent; }
+.actions .submit:disabled { opacity: 1; background: var(--report-button-disabled); color: var(--color-text-muted); }
+
+.success h2 { margin: var(--space-5) 0 var(--space-2); font-size: 1.5rem; }
+.check {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: var(--color-button);
+    color: var(--color-button-text);
+    font-size: 1.5rem;
+}
+.success .actions button { flex: 1; }
+
+.error {
+    margin: var(--space-3) 0 0;
+    color: var(--color-error);
+    font-size: 0.875rem;
+}

@@ -1,0 +1,65 @@
+.preview {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--color-component-bg);
+    height: fit-content;
+}
+
+.reviewPreview {
+    composes: preview;
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.reviewHeader {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.image {
+    gap: var(--space-3);
+    width: 64px;
+    height: 64px;
+    flex-shrink: 0;
+    object-fit: cover;
+    border-radius: var(--radius-sm)
+}
+
+.avatar {
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--color-button);
+    color: var(--color-button-text);
+    font-size: 1.5rem;
+    font-weight: 700;
+}
+
+.preview > div {
+    flex: 1;
+    min-width: 0;
+}
+
+.stars {
+    margin-left: auto;
+}
+
+.reviewHeader .image,
+.reviewHeader .avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    font-size: 1rem;
+}
+
+.reviewText {
+    margin: 0;
+    overflow-wrap: anywhere;
+}

@@ -1,9 +1,12 @@
 import type { Product, SellerType } from '../model/types';
 import styles from './ProductCard.module.css';
 import { Link } from 'react-router-dom';
-import { useRef, useState } from 'react';
+import { useRef, useState} from 'react';
 import { useQuickView } from '../api/hooks';
 import { ProductQuickView } from './ProductQuickView';
+import {Badge} from "@/shared/ui";
+import {ProductPreview, ReportButton} from "@/features/report";
+import {useAuth} from "@/features/auth";
 
 const priceFormat = new Intl.NumberFormat('uk-UA', {
   style: 'currency',
@@ -26,6 +29,7 @@ export function ProductCard({ product, layout = 'grid' }: ProductCardProps) {
   const [hovered, setHovered] = useState(false);
   const { data, isLoading, isError, refetch } = useQuickView(product.id, hovered);
   const imageUrl = product.imageUrl ?? data?.imageUrls[0];
+  const {session} = useAuth()
 
   const cardRef = useRef<HTMLDivElement>(null);
   const [openUp, setOpenUp] = useState(false);
@@ -74,7 +78,17 @@ export function ProductCard({ product, layout = 'grid' }: ProductCardProps) {
                   .join(' · ')}
             </p>
             <p className={styles.price}>{priceFormat.format(product.price)}</p>
-            <span className={styles.badge}>{SELLER_LABEL[product.sellerType]}</span>
+            <div className={styles.reportSection}>
+              <Badge size="sm">{SELLER_LABEL[product.sellerType]}</Badge>
+              {session?.userId !== product.sellerId && (
+                  <ReportButton
+                      type="Product"
+                      targetId={product.id}
+                      preview={<ProductPreview imageUrl={imageUrl} title={product.title}
+                                               price={product.price} sellerType={product.sellerType} />}
+                  />
+              )}
+            </div>
           </div>
           <div className={styles.extras}>
             <ProductQuickView data={data} isLoading={isLoading} isError={isError} refetch={refetch} />
