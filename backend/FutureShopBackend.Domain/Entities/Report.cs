@@ -18,6 +18,11 @@ namespace FutureShopBackend.Domain.Entities
         public string Reason { get; set; } = string.Empty;
         public string? Comment { get; set; }
 
+        /// <summary>
+        /// Optional list of uploaded or external screenshot URLs attached as evidence.
+        /// </summary>
+        public List<string> ScreenshotUrls { get; set; } = new();
+
         public ReportStatus Status { get; set; } = ReportStatus.Pending;
         public DateTime CreatedAt { get; set; }
     }

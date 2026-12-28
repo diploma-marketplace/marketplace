@@ -449,6 +449,7 @@ public sealed class CatalogService(
         var primaryCategory = products[0].Category;
         var allAttributes = products
             .SelectMany(p => p.AttributeValues.Select(av => av.Attribute))
+            .Where(a => a.IsComparable)
             .GroupBy(a => a.Id)
             .Select(g => g.First())
             .OrderBy(a => a.Name)
@@ -476,6 +477,7 @@ public sealed class CatalogService(
             {
                 AttributeId = attr.Id,
                 AttributeName = attr.Name,
+                Unit = attr.Unit,
                 HasDifference = hasDifference,
                 ValuesByProductId = valuesByProduct
             });
@@ -1233,20 +1235,13 @@ public sealed class CatalogService(
             throw new NotFoundException($"Category with ID {categoryId} was not found.");
         }
 
-        return await db.Attributes
+        var attributes = await db.Attributes
             .AsNoTracking()
             .Where(a => a.CategoryId == categoryId)
             .OrderBy(a => a.Name)
-            .Select(a => new CategoryAttributeDefinitionDto
-            {
-                Id = a.Id,
-                CategoryId = a.CategoryId,
-                Name = a.Name,
-                DataType = AttributeDataType.Text,
-                IsFilterable = true,
-                IsComparable = true
-            })
             .ToListAsync(cancellationToken);
+
+        return attributes.Select(MapToCategoryAttributeDto).ToList();
     }
 
     /// <summary>
@@ -1284,10 +1279,7 @@ public sealed class CatalogService(
         {
             foreach (var attr in request.Attributes)
             {
-                category.Attributes.Add(new ProductAttribute
-                {
-                    Name = attr.Name.Trim()
-                });
+                category.Attributes.Add(CreateProductAttributeEntity(categoryId: 0, attr));
             }
         }
 
@@ -1380,13 +1372,14 @@ public sealed class CatalogService(
             foreach (var attr in request.Attributes)
             {
                 var trimmed = attr.Name.Trim();
-                if (!category.Attributes.Any(a => string.Equals(a.Name, trimmed, StringComparison.OrdinalIgnoreCase)))
+                var existing = category.Attributes.FirstOrDefault(a => string.Equals(a.Name, trimmed, StringComparison.OrdinalIgnoreCase));
+                if (existing is null)
                 {
-                    category.Attributes.Add(new ProductAttribute
-                    {
-                        Name = trimmed,
-                        CategoryId = category.Id
-                    });
+                    category.Attributes.Add(CreateProductAttributeEntity(category.Id, attr));
+                }
+                else
+                {
+                    ApplyAttributeMetadata(existing, attr);
                 }
             }
         }
@@ -1470,11 +1463,7 @@ public sealed class CatalogService(
                 "ATTRIBUTE_ALREADY_EXISTS");
         }
 
-        var attribute = new ProductAttribute
-        {
-            CategoryId = categoryId,
-            Name = trimmedName
-        };
+        var attribute = CreateProductAttributeEntity(categoryId, request);
 
         db.Attributes.Add(attribute);
         await db.SaveChangesAsync(cancellationToken);
@@ -1486,18 +1475,7 @@ public sealed class CatalogService(
             details: $"Added attribute '{attribute.Name}' to category ID {categoryId}.",
             cancellationToken);
 
-        return new CategoryAttributeDefinitionDto
-        {
-            Id = attribute.Id,
-            CategoryId = attribute.CategoryId,
-            Name = attribute.Name,
-            Unit = request.Unit,
-            DataType = request.DataType,
-            IsFilterable = request.IsFilterable,
-            IsComparable = request.IsComparable,
-            IsRequired = request.IsRequired,
-            AllowedValues = request.AllowedValues
-        };
+        return MapToCategoryAttributeDto(attribute);
     }
 
     /// <summary>
@@ -1528,7 +1506,7 @@ public sealed class CatalogService(
         }
 
         var previousName = attribute.Name;
-        attribute.Name = trimmedName;
+        ApplyAttributeMetadata(attribute, request);
 
         await WriteAuditLogAsync(
             action: "UpdateCategoryAttribute",
@@ -1540,18 +1518,7 @@ public sealed class CatalogService(
 
         await db.SaveChangesAsync(cancellationToken);
 
-        return new CategoryAttributeDefinitionDto
-        {
-            Id = attribute.Id,
-            CategoryId = attribute.CategoryId,
-            Name = attribute.Name,
-            Unit = request.Unit,
-            DataType = request.DataType,
-            IsFilterable = request.IsFilterable,
-            IsComparable = request.IsComparable,
-            IsRequired = request.IsRequired,
-            AllowedValues = request.AllowedValues
-        };
+        return MapToCategoryAttributeDto(attribute);
     }
 
     /// <summary>
@@ -1729,6 +1696,7 @@ public sealed class CatalogService(
             {
                 AttributeId = av.AttributeId,
                 Name = av.Attribute.Name,
+                Unit = av.Attribute.Unit,
                 Value = av.Value
             })
             .ToList(),
@@ -1759,4 +1727,61 @@ public sealed class CatalogService(
 
     private static string GenerateSlug(string title, int id) =>
         ServiceHelpers.GenerateSlug(title, id);
+
+    private static ProductAttribute CreateProductAttributeEntity(int categoryId, UpsertCategoryAttributeRequest request)
+    {
+        var entity = new ProductAttribute { CategoryId = categoryId };
+        ApplyAttributeMetadata(entity, request);
+        return entity;
+    }
+
+    private static void ApplyAttributeMetadata(ProductAttribute entity, UpsertCategoryAttributeRequest request)
+    {
+        entity.Name = request.Name.Trim();
+        entity.Unit = string.IsNullOrWhiteSpace(request.Unit) ? null : request.Unit.Trim();
+        entity.DataType = request.DataType;
+        entity.IsRequired = request.IsRequired;
+        entity.IsFilterable = request.IsFilterable;
+        entity.IsComparable = request.IsComparable;
+        entity.AllowedValues = NormalizeAllowedValues(request.AllowedValues);
+    }
+
+    private static List<string> NormalizeAllowedValues(IReadOnlyList<string>? values)
+    {
+        if (values is null || values.Count == 0)
+        {
+            return [];
+        }
+
+        var result = new List<string>(values.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in values)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            var trimmed = raw.Trim();
+            if (seen.Add(trimmed))
+            {
+                result.Add(trimmed);
+            }
+        }
+
+        return result;
+    }
+
+    private static CategoryAttributeDefinitionDto MapToCategoryAttributeDto(ProductAttribute attribute) => new()
+    {
+        Id = attribute.Id,
+        CategoryId = attribute.CategoryId,
+        Name = attribute.Name,
+        Unit = attribute.Unit,
+        DataType = attribute.DataType,
+        IsFilterable = attribute.IsFilterable,
+        IsComparable = attribute.IsComparable,
+        IsRequired = attribute.IsRequired,
+        AllowedValues = attribute.AllowedValues.ToList()
+    };
 }
