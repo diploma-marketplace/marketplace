@@ -87,10 +87,13 @@ namespace FutureShopBackend.Infrastructure
             services.AddScoped<INotificationService>(sp => sp.GetRequiredService<NotificationService>());
             services.AddScoped<IPriceDropNotificationService>(sp => sp.GetRequiredService<NotificationService>());
 
-            // Behavioral event tracking for personalized recommendations
+            // Behavioral event tracking and recommendation scoring
             services.Configure<FutureShopBackend.Application.Behavior.BehaviorTrackingOptions>(
                 configuration.GetSection(FutureShopBackend.Application.Behavior.BehaviorTrackingOptions.SectionName));
+            services.Configure<FutureShopBackend.Application.Behavior.RecommendationScoringOptions>(
+                configuration.GetSection(FutureShopBackend.Application.Behavior.RecommendationScoringOptions.SectionName));
             services.AddScoped<IBehaviorEventService, BehaviorEventService>();
+            services.AddScoped<IRecommendationScoringService, RecommendationScoringService>();
             services.AddHostedService<BehaviorEventCleanupService>();
 
             return services;
