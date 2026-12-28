@@ -128,4 +128,41 @@ public sealed class BehaviorEventService : IBehaviorEventService
                 setters => setters.SetProperty(e => e.UserId, userId),
                 ct);
     }
+
+    public async Task<int> DeleteUserEventsAsync(
+        string? anonymousId,
+        int? userId,
+        CancellationToken ct = default)
+    {
+        var normalizedAnonId = string.IsNullOrWhiteSpace(anonymousId) ? null : anonymousId.Trim();
+        var hasUser = userId.HasValue && userId.Value > 0;
+        var hasAnon = normalizedAnonId is not null;
+
+        if (!hasUser && !hasAnon)
+        {
+            return 0;
+        }
+
+        // Strictly isolated to the caller's own records in behavior_events (never touches audit logs).
+        // When both userId and anonymousId are present, delete the user's events plus any unassigned
+        // anonymous events linked to their cookie so another user's data is never affected.
+        IQueryable<BehaviorEvent> query;
+        if (hasUser && hasAnon)
+        {
+            var uid = userId!.Value;
+            query = _db.BehaviorEvents.Where(e =>
+                e.UserId == uid || (e.AnonymousId == normalizedAnonId && e.UserId == null));
+        }
+        else if (hasUser)
+        {
+            var uid = userId!.Value;
+            query = _db.BehaviorEvents.Where(e => e.UserId == uid);
+        }
+        else
+        {
+            query = _db.BehaviorEvents.Where(e => e.AnonymousId == normalizedAnonId && e.UserId == null);
+        }
+
+        return await query.ExecuteDeleteAsync(ct);
+    }
 }

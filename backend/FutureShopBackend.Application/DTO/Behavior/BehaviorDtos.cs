@@ -24,3 +24,10 @@ public sealed record TrackBehaviorEventResponse(
     bool Accepted,
     long? EventId = null,
     string? Reason = null);
+
+/// <summary>
+/// Response returned after deleting behavioral events on user request.
+/// </summary>
+public sealed record DeleteBehaviorDataResponse(
+    int DeletedCount,
+    bool CookieCleared);

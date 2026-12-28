@@ -15,4 +15,13 @@ public interface IBehaviorEventService
         string anonymousId,
         int userId,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Deletes behavioral events belonging to the requesting user or their unassigned anonymous cookie.
+    /// Operates strictly on behavioral event records and never touches audit logs.
+    /// </summary>
+    Task<int> DeleteUserEventsAsync(
+        string? anonymousId,
+        int? userId,
+        CancellationToken ct = default);
 }
