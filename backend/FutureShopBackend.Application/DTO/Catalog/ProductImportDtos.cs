@@ -95,3 +95,20 @@ public sealed record CompanyListingLimitCheckResult
     public int RemainingSlots { get; init; }
     public string? ErrorMessage { get; init; }
 }
+
+/// <summary>
+/// Summary report for a bulk product import operation (created, updated, skipped, and error entries).
+/// </summary>
+public sealed record ProductImportReport
+{
+    public int TotalRows { get; init; }
+    public int CreatedCount { get; init; }
+    public int UpdatedCount { get; init; }
+    public int SkippedCount { get; init; }
+    public int ErrorCount { get; init; }
+    public bool HasErrors => ErrorCount > 0 || !string.IsNullOrWhiteSpace(LimitError);
+    public string? LimitError { get; init; }
+    public IReadOnlyList<ImportUpsertItemResult> Items { get; init; } = [];
+    public IReadOnlyList<ImportRowError> Errors { get; init; } = [];
+    public DateTimeOffset GeneratedAtUtc { get; init; } = DateTimeOffset.UtcNow;
+}
