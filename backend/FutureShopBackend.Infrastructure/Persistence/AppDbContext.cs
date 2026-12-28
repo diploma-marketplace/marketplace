@@ -34,6 +34,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<SellerVerificationRequest> SellerVerificationRequests => Set<SellerVerificationRequest>();
     public DbSet<AuthToken> AuthTokens => Set<AuthToken>();
+    public DbSet<BehaviorEvent> BehaviorEvents => Set<BehaviorEvent>();
 
     // Converts an Enum value to a lowercase string representation ("pending", "fop", "new", etc.)
     private static ValueConverter<TEnum, string> Lower<TEnum>() where TEnum : struct, Enum
@@ -518,6 +519,31 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
 
             e.HasOne(t => t.User).WithMany()
                 .HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ───────── BEHAVIOR EVENTS (RECOMMENDATION SIGNALS) ─────────
+        b.Entity<BehaviorEvent>(e =>
+        {
+            e.ToTable("behavior_events");
+
+            e.Property(ev => ev.AnonymousId).HasMaxLength(32);
+            e.Property(ev => ev.EventType).HasConversion(Lower<BehaviorEventType>()).HasMaxLength(30);
+            e.Property(ev => ev.SearchQuery).HasMaxLength(200);
+            e.Property(ev => ev.FiltersJson).HasMaxLength(2000);
+            e.Property(ev => ev.Source).HasMaxLength(50);
+            e.Property(ev => ev.CreatedAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(ev => new { ev.AnonymousId, ev.CreatedAt });
+            e.HasIndex(ev => new { ev.UserId, ev.CreatedAt });
+            e.HasIndex(ev => new { ev.ProductId, ev.EventType, ev.CreatedAt });
+            e.HasIndex(ev => ev.CreatedAt);
+
+            e.HasOne(ev => ev.User).WithMany()
+                .HasForeignKey(ev => ev.UserId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(ev => ev.Product).WithMany()
+                .HasForeignKey(ev => ev.ProductId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(ev => ev.Category).WithMany()
+                .HasForeignKey(ev => ev.CategoryId).OnDelete(DeleteBehavior.SetNull);
         });
     }
 }
