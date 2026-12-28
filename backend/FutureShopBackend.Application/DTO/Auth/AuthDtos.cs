@@ -88,11 +88,13 @@ public sealed record LoginRequest
     /// <example>user@futuremarket.ua</example>
     [Required]
     [EmailAddress]
+    [StringLength(256)]
     public required string Email { get; init; }
 
     /// <summary>Account password.</summary>
     /// <example>StrongPass!2026</example>
     [Required]
+    [StringLength(128)]
     public required string Password { get; init; }
 
     /// <summary>Whether to persist the session cookie across browser restarts.</summary>
@@ -161,6 +163,7 @@ public sealed record ForgotPasswordRequest
     /// <example>user@futuremarket.ua</example>
     [Required]
     [EmailAddress]
+    [StringLength(256)]
     public required string Email { get; init; }
 }
 
@@ -172,10 +175,12 @@ public sealed record ResetPasswordRequest
     /// <summary>Account email address.</summary>
     [Required]
     [EmailAddress]
+    [StringLength(256)]
     public required string Email { get; init; }
 
     /// <summary>Password reset token received via email.</summary>
     [Required]
+    [StringLength(128, MinimumLength = 16)]
     public required string ResetToken { get; init; }
 
     /// <summary>New account password.</summary>

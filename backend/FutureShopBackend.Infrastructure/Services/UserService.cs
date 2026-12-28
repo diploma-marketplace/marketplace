@@ -719,6 +719,7 @@ public sealed class UserService(
         user.AccountStatus = AccountStatus.Deactivated;
         user.LockoutEnabled = true;
         user.LockoutEnd = DateTimeOffset.MaxValue;
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
 
         var activeProducts = await db.Products
             .Where(p => p.SellerId == userId && !p.IsDeleted)

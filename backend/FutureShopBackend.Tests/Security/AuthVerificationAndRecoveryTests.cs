@@ -15,6 +15,8 @@ using FutureShopBackend.Infrastructure.Services;
 using FutureShopBackend.Tests.TestHelpers;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Moq;
 using System.Text.RegularExpressions;
 
@@ -347,5 +349,209 @@ public class AuthVerificationAndRecoveryTests
             ResetToken = expiredRaw,
             NewPassword = "ExpiredAttempt!2026"
         })).Should().ThrowAsync<BadRequestException>().Where(ex => ex.Code == "INVALID_OR_EXPIRED_TOKEN");
+    }
+
+    private sealed class CapturingLogger<T> : ILogger<T>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            Messages.Add(formatter(state, exception));
+        }
+    }
+
+    private sealed class ThrowingEmailSender : IEmailSender
+    {
+        public Task SendEmailAsync(EmailMessage message, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("Simulated SMTP outage.");
+    }
+
+    [Fact]
+    public async Task SmtpEmailSender_DoesNotLogPii_AndRejectsHeaderInjection()
+    {
+        var config = new ConfigurationBuilder().Build();
+        var logger = new CapturingLogger<SmtpEmailSender>();
+        var sender = new SmtpEmailSender(config, logger);
+
+        await sender.SendEmailAsync(new EmailMessage
+        {
+            ToEmail = "private-user@test.ua",
+            ToName = "Private User",
+            Subject = "Sensitive Reset Subject",
+            HtmlBody = "<p>Body</p>",
+            TextBody = "Body"
+        });
+
+        logger.Messages.Should().ContainSingle();
+        logger.Messages[0].Should().NotContain("private-user@test.ua");
+        logger.Messages[0].Should().NotContain("Sensitive Reset Subject");
+
+        await FluentActions.Invoking(() => sender.SendEmailAsync(new EmailMessage
+        {
+            ToEmail = "victim@test.ua\r\nBcc: attacker@evil.ua",
+            ToName = "Attacker",
+            Subject = "Test",
+            HtmlBody = "<p>Body</p>",
+            TextBody = "Body"
+        })).Should().ThrowAsync<ArgumentException>();
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("data:text/html,<script>alert(1)</script>")]
+    [InlineData("https://user:pass@futuremarket.ua")]
+    [InlineData("https://futuremarket.ua?redirect=evil")]
+    [InlineData("https://futuremarket.ua#frag")]
+    public void AuthEmailTemplateRenderer_RejectsUnsafeFrontendBaseUrls(string unsafeUrl)
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["App:FrontendBaseUrl"] = unsafeUrl })
+            .Build();
+        var renderer = new AuthEmailTemplateRenderer(config);
+
+        FluentActions.Invoking(() =>
+            renderer.RenderEmailVerification("Alice", "alice@test.ua", "token-1234567890abcdef", TimeSpan.FromHours(24)))
+            .Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public async Task LoginAsync_UnknownEmail_PerformsDummyHashVerification_ToMitigateTimingEnumeration()
+    {
+        using var db = TestDbContextFactory.Create(nameof(LoginAsync_UnknownEmail_PerformsDummyHashVerification_ToMitigateTimingEnumeration));
+        await TestDbContextFactory.SeedTestDataAsync(db);
+
+        var verifyCalls = 0;
+        var innerHasher = new BcryptPasswordHasher();
+        var spyHasher = new Mock<IPasswordHasher<ApplicationUser>>();
+        spyHasher.Setup(h => h.VerifyHashedPassword(It.IsAny<ApplicationUser>(), It.IsAny<string>(), It.IsAny<string>()))
+            .Returns((ApplicationUser u, string hashed, string provided) =>
+            {
+                verifyCalls++;
+                return innerHasher.VerifyHashedPassword(u, hashed, provided);
+            });
+
+        var store = new Mock<IUserStore<ApplicationUser>>();
+        var userManagerMock = new Mock<UserManager<ApplicationUser>>(
+            store.Object, null!, spyHasher.Object, null!, null!, null!, null!, null!, null!);
+        userManagerMock.Setup(m => m.FindByEmailAsync(It.IsAny<string>())).ReturnsAsync((ApplicationUser?)null);
+
+        var service = new AuthService(
+            userManagerMock.Object,
+            new Mock<ICurrentUserService>().Object,
+            db,
+            new CapturingEmailSender(),
+            new AuthEmailTemplateRenderer());
+
+        await FluentActions.Invoking(() => service.LoginAsync(new LoginRequest
+        {
+            Email = "does-not-exist@test.ua",
+            Password = "AnyPassword!1"
+        })).Should().ThrowAsync<UnauthorizedException>().Where(ex => ex.Code == "INVALID_CREDENTIALS");
+
+        verifyCalls.Should().Be(1, "unknown emails must still perform constant-work password verification");
+    }
+
+    [Fact]
+    public async Task TemporarilyBlockedUser_CannotTriggerAuthEmailsOrConsumeTokens()
+    {
+        using var db = TestDbContextFactory.Create(nameof(TemporarilyBlockedUser_CannotTriggerAuthEmailsOrConsumeTokens));
+        await TestDbContextFactory.SeedTestDataAsync(db);
+
+        var blocked = new ApplicationUser
+        {
+            Id = 53,
+            UserName = "suspended@test.ua",
+            Email = "suspended@test.ua",
+            EmailConfirmed = false,
+            PasswordHash = "hash",
+            SecurityStamp = "stamp-53",
+            FullName = "Suspended User",
+            RoleId = 3,
+            AccountStatus = AccountStatus.TemporarilyBlocked,
+            LockoutEnabled = true,
+            LockoutEnd = DateTimeOffset.UtcNow.AddHours(2),
+            CreatedAt = DateTime.UtcNow
+        };
+        db.Users.Add(blocked);
+
+        var rawToken = AuthSecurityHelpers.GenerateSecureToken();
+        db.AuthTokens.Add(new AuthToken
+        {
+            UserId = 53,
+            Purpose = AuthTokenPurpose.PasswordReset,
+            TokenHash = AuthSecurityHelpers.HashToken(rawToken),
+            Status = AuthTokenStatus.Active,
+            CreatedAt = DateTime.UtcNow,
+            ExpiresAt = DateTime.UtcNow.AddMinutes(30)
+        });
+        await db.SaveChangesAsync();
+
+        var emailSender = new CapturingEmailSender();
+        var service = new AuthService(
+            CreateUserManagerMock(db).Object,
+            new Mock<ICurrentUserService>().Object,
+            db,
+            emailSender,
+            new AuthEmailTemplateRenderer());
+
+        var verifyResp = await service.RequestEmailVerificationAsync(new RequestEmailVerificationRequest { Email = "suspended@test.ua" });
+        var forgotResp = await service.ForgotPasswordAsync(new ForgotPasswordRequest { Email = "suspended@test.ua" });
+
+        verifyResp.Message.Should().Be(AuthService.GenericVerificationSentMessage);
+        forgotResp.Message.Should().Be(AuthService.GenericPasswordResetSentMessage);
+        emailSender.Sent.Should().BeEmpty();
+
+        await FluentActions.Invoking(() => service.ResetPasswordAsync(new ResetPasswordRequest
+        {
+            Email = "suspended@test.ua",
+            ResetToken = rawToken,
+            NewPassword = "NewStrongPass!2026"
+        })).Should().ThrowAsync<BadRequestException>().Where(ex => ex.Code == "INVALID_OR_EXPIRED_TOKEN");
+    }
+
+    [Fact]
+    public async Task AuthService_EmailDeliveryFailureLog_DoesNotExposePurposeOrEmail()
+    {
+        using var db = TestDbContextFactory.Create(nameof(AuthService_EmailDeliveryFailureLog_DoesNotExposePurposeOrEmail));
+        await TestDbContextFactory.SeedTestDataAsync(db);
+
+        db.Users.Add(new ApplicationUser
+        {
+            Id = 54,
+            UserName = "logcheck@test.ua",
+            Email = "logcheck@test.ua",
+            EmailConfirmed = true,
+            PasswordHash = "hash",
+            SecurityStamp = "stamp-54",
+            FullName = "Log Check",
+            RoleId = 3,
+            CreatedAt = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        var logger = new CapturingLogger<AuthService>();
+        var service = new AuthService(
+            CreateUserManagerMock(db).Object,
+            new Mock<ICurrentUserService>().Object,
+            db,
+            new ThrowingEmailSender(),
+            new AuthEmailTemplateRenderer(),
+            logger: logger);
+
+        await service.ForgotPasswordAsync(new ForgotPasswordRequest { Email = "logcheck@test.ua" });
+
+        logger.Messages.Should().ContainSingle();
+        logger.Messages[0].Should().NotContain("PasswordReset");
+        logger.Messages[0].Should().NotContain("EmailVerification");
+        logger.Messages[0].Should().NotContain("logcheck@test.ua");
     }
 }

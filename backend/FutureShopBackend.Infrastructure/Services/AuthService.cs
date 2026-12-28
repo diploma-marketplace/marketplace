@@ -32,6 +32,9 @@ public sealed class AuthService(
     public static readonly TimeSpan EmailVerificationTtl = TimeSpan.FromHours(24);
     public static readonly TimeSpan PasswordResetTtl = TimeSpan.FromMinutes(30);
     private const int MaxAuthEmailsPer15Minutes = 5;
+    private static readonly ApplicationUser DummyTimingUser = new();
+    private static readonly Lazy<string> DummyBcryptHash = new(() =>
+        BCrypt.Net.BCrypt.EnhancedHashPassword(AuthSecurityHelpers.GenerateSecureToken(), 12));
 
     public const string GenericVerificationSentMessage =
         "If an account with that email exists and is not yet verified, a verification email has been sent.";
@@ -75,8 +78,8 @@ public sealed class AuthService(
             UserName = normalizedEmail,
             Email = normalizedEmail,
             EmailConfirmed = false,
-            PhoneNumber = request.PhoneNumber,
-            FullName = request.FullName,
+            PhoneNumber = string.IsNullOrWhiteSpace(request.PhoneNumber) ? null : request.PhoneNumber.Trim(),
+            FullName = request.FullName.Trim(),
             RoleId = ServiceHelpers.MapRoleToId(request.Role),
             SellerType = request.Role == UserRole.Company ? SellerType.Company : null,
             CompanyName = request.CompanyDetails?.CompanyName,
@@ -115,9 +118,13 @@ public sealed class AuthService(
     {
         var user = await users.FindByEmailAsync(request.Email.Trim());
 
-        // Return an identical error for unknown email and invalid password to prevent user enumeration.
+        // Perform a dummy password verification when the email does not exist so response timing matches
+        // an invalid password check, mitigating timing-based user enumeration.
         if (user is null)
+        {
+            users.PasswordHasher.VerifyHashedPassword(DummyTimingUser, DummyBcryptHash.Value, request.Password);
             throw new UnauthorizedException("Invalid email or password.", "INVALID_CREDENTIALS");
+        }
 
         if (user.AccountStatus == AccountStatus.Deactivated)
             throw new ForbiddenException("Account has been deactivated.", "ACCOUNT_DEACTIVATED");
@@ -195,19 +202,26 @@ public sealed class AuthService(
         var matchingToken = await FindActiveValidTokenAsync(user.Id, AuthTokenPurpose.EmailVerification, request.Token, nowUtc, ct)
             ?? throw new BadRequestException("The verification token is invalid or has expired.", "INVALID_OR_EXPIRED_TOKEN");
 
-        matchingToken.Status = AuthTokenStatus.Used;
-        matchingToken.ConsumedAt = nowUtc;
-
-        await RevokeOtherActiveTokensAsync(user.Id, AuthTokenPurpose.EmailVerification, matchingToken.Id, nowUtc, ct);
-
-        user.EmailConfirmed = true;
-        var updateResult = await users.UpdateAsync(user);
-        if (!updateResult.Succeeded)
+        await ExecuteTokenConsumptionTransactionAsync(async () =>
         {
-            throw new BadRequestException("Failed to confirm email address.", "EMAIL_CONFIRMATION_FAILED");
-        }
+            // Atomically claim the single-use token before updating the account to prevent concurrent replay races.
+            await ClaimTokenAtomicallyAsync(
+                matchingToken,
+                nowUtc,
+                "The verification token is invalid or has expired.",
+                ct);
 
-        await db.SaveChangesAsync(ct);
+            await RevokeOtherActiveTokensAsync(user.Id, AuthTokenPurpose.EmailVerification, matchingToken.Id, nowUtc, ct);
+
+            user.EmailConfirmed = true;
+            var updateResult = await users.UpdateAsync(user);
+            if (!updateResult.Succeeded)
+            {
+                throw new BadRequestException("Failed to confirm email address.", "EMAIL_CONFIRMATION_FAILED");
+            }
+
+            await db.SaveChangesAsync(ct);
+        }, ct);
 
         return new MessageResponse { Message = "Email address confirmed successfully." };
     }
@@ -285,7 +299,12 @@ public sealed class AuthService(
             throw new BadRequestException("The password reset token is invalid or has expired.", "INVALID_OR_EXPIRED_TOKEN");
         }
 
-        // Also run configured ASP.NET Core Identity password validators when present.
+        var nowUtc = DateTime.UtcNow;
+        var matchingToken = await FindActiveValidTokenAsync(user.Id, AuthTokenPurpose.PasswordReset, request.ResetToken, nowUtc, ct)
+            ?? throw new BadRequestException("The password reset token is invalid or has expired.", "INVALID_OR_EXPIRED_TOKEN");
+
+        // Run configured ASP.NET Core Identity password validators after token verification (and before claiming the token)
+        // so failed validation neither reveals account existence nor consumes the one-time token.
         foreach (var validator in users.PasswordValidators)
         {
             var validationResult = await validator.ValidateAsync(users, user, request.NewPassword);
@@ -301,38 +320,40 @@ public sealed class AuthService(
             }
         }
 
-        var nowUtc = DateTime.UtcNow;
-        var matchingToken = await FindActiveValidTokenAsync(user.Id, AuthTokenPurpose.PasswordReset, request.ResetToken, nowUtc, ct)
-            ?? throw new BadRequestException("The password reset token is invalid or has expired.", "INVALID_OR_EXPIRED_TOKEN");
-
-        // Hash the new password via ASP.NET Core Identity's configured IPasswordHasher (BcryptPasswordHasher)
-        // and rotate SecurityStamp to immediately invalidate all active Session Cookies across all devices.
-        user.PasswordHash = users.PasswordHasher.HashPassword(user, request.NewPassword);
-        user.SecurityStamp = Guid.NewGuid().ToString("N");
-        user.AccessFailedCount = 0;
-        if (user.AccountStatus == AccountStatus.Active)
+        await ExecuteTokenConsumptionTransactionAsync(async () =>
         {
-            user.LockoutEnd = null;
-        }
+            // Atomically claim the single-use reset token first so concurrent requests cannot replay it.
+            await ClaimTokenAtomicallyAsync(
+                matchingToken,
+                nowUtc,
+                "The password reset token is invalid or has expired.",
+                ct);
 
-        var updateResult = await users.UpdateAsync(user);
-        if (!updateResult.Succeeded)
-        {
-            throw new BadRequestException(
-                "Password reset failed.",
-                "PASSWORD_RESET_FAILED",
-                new Dictionary<string, string[]>
-                {
-                    ["newPassword"] = updateResult.Errors.Select(e => e.Description).ToArray()
-                });
-        }
+            // Hash the new password via ASP.NET Core Identity's configured IPasswordHasher (BcryptPasswordHasher)
+            // and rotate SecurityStamp to immediately invalidate all active Session Cookies across all devices.
+            user.PasswordHash = users.PasswordHasher.HashPassword(user, request.NewPassword);
+            user.SecurityStamp = Guid.NewGuid().ToString("N");
+            user.AccessFailedCount = 0;
+            if (user.AccountStatus == AccountStatus.Active)
+            {
+                user.LockoutEnd = null;
+            }
 
-        // Mark token consumed (single-use) and revoke any remaining active reset tokens for this account.
-        matchingToken.Status = AuthTokenStatus.Used;
-        matchingToken.ConsumedAt = nowUtc;
-        await RevokeOtherActiveTokensAsync(user.Id, AuthTokenPurpose.PasswordReset, matchingToken.Id, nowUtc, ct);
+            var updateResult = await users.UpdateAsync(user);
+            if (!updateResult.Succeeded)
+            {
+                throw new BadRequestException(
+                    "Password reset failed.",
+                    "PASSWORD_RESET_FAILED",
+                    new Dictionary<string, string[]>
+                    {
+                        ["newPassword"] = updateResult.Errors.Select(e => e.Description).ToArray()
+                    });
+            }
 
-        await db.SaveChangesAsync(ct);
+            await RevokeOtherActiveTokensAsync(user.Id, AuthTokenPurpose.PasswordReset, matchingToken.Id, nowUtc, ct);
+            await db.SaveChangesAsync(ct);
+        }, ct);
 
         return new MessageResponse { Message = "Password has been reset successfully. Please sign in with your new password." };
     }
@@ -399,7 +420,7 @@ public sealed class AuthService(
         }
         catch (Exception ex) when (swallowEmailFailure)
         {
-            logger?.LogError(ex, "Failed to send {Purpose} email to user #{UserId}.", purpose, user.Id);
+            logger?.LogError(ex, "Failed to send authentication email for user #{UserId}.", user.Id);
         }
     }
 
@@ -461,8 +482,59 @@ public sealed class AuthService(
         return recentCount >= MaxAuthEmailsPer15Minutes;
     }
 
+    private async Task ExecuteTokenConsumptionTransactionAsync(Func<Task> action, CancellationToken ct)
+    {
+        if (!db.Database.IsRelational())
+        {
+            await action();
+            return;
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await action();
+        await transaction.CommitAsync(ct);
+    }
+
+    private async Task ClaimTokenAtomicallyAsync(
+        AuthToken matchingToken,
+        DateTime nowUtc,
+        string invalidTokenMessage,
+        CancellationToken ct)
+    {
+        if (db.Database.IsRelational())
+        {
+            var claimedRows = await db.AuthTokens
+                .Where(t => t.Id == matchingToken.Id
+                    && t.Status == AuthTokenStatus.Active
+                    && t.ExpiresAt > nowUtc)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(t => t.Status, AuthTokenStatus.Used)
+                    .SetProperty(t => t.ConsumedAt, nowUtc), ct);
+
+            // Detach tracked copy so subsequent SaveChangesAsync calls do not overwrite the atomic update.
+            db.Entry(matchingToken).State = EntityState.Detached;
+
+            if (claimedRows != 1)
+            {
+                throw new BadRequestException(invalidTokenMessage, "INVALID_OR_EXPIRED_TOKEN");
+            }
+
+            return;
+        }
+
+        if (matchingToken.Status != AuthTokenStatus.Active || matchingToken.ExpiresAt <= nowUtc)
+        {
+            throw new BadRequestException(invalidTokenMessage, "INVALID_OR_EXPIRED_TOKEN");
+        }
+
+        matchingToken.Status = AuthTokenStatus.Used;
+        matchingToken.ConsumedAt = nowUtc;
+    }
+
     private static bool IsAccountDisabled(ApplicationUser user)
-        => user.AccountStatus is AccountStatus.PermanentlyBlocked or AccountStatus.Deactivated;
+        => user.AccountStatus is AccountStatus.PermanentlyBlocked or AccountStatus.Deactivated
+            || (user.AccountStatus == AccountStatus.TemporarilyBlocked
+                && (!user.LockoutEnd.HasValue || user.LockoutEnd.Value > DateTimeOffset.UtcNow));
 
     private static AuthSessionResponse ToResponse(ApplicationUser user, UserRole role, DateTimeOffset expiresAt) => new()
     {

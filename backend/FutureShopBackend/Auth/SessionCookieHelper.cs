@@ -13,10 +13,22 @@ namespace FutureShopBackend.Api.Auth;
 public static class SessionCookieHelper
 {
     public const string SecurityStampClaimType = "security_stamp";
+    public const string SessionCookieName = "FutureMarket.Session";
     private static readonly TimeSpan RememberMeLifetime = TimeSpan.FromDays(14);
 
-    public static async Task SignInAsync(HttpContext httpContext, AuthSessionResponse session, bool rememberMe)
+    public static async Task SignInAsync(
+        HttpContext httpContext,
+        AuthSessionResponse session,
+        bool rememberMe,
+        bool evictExistingSession = true)
     {
+        // Evict any prior Redis session ticket before issuing a new cookie to prevent session fixation and orphaned tickets.
+        if (evictExistingSession &&
+            (httpContext.User?.Identity?.IsAuthenticated == true ||
+             httpContext.Request.Cookies.ContainsKey(SessionCookieName)))
+        {
+            await httpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        }
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, session.UserId.ToString()),
@@ -72,6 +84,6 @@ public static class SessionCookieHelper
         await httpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
 
         var freshSession = await authService.GetCurrentSessionAsync(userId, cancellationToken);
-        await SignInAsync(httpContext, freshSession, rememberMe);
+        await SignInAsync(httpContext, freshSession, rememberMe, evictExistingSession: false);
     }
 }
