@@ -9,3 +9,4 @@ export type {
     AdminUser,
     UsersPage} from './model/types'
 export {useUsers} from './api/hooks'
+export {deactivateMe} from './api/userApi'
