@@ -82,3 +82,16 @@ public sealed record ImportUpsertItemResult
     public int ProductId { get; init; }
     public ImportUpsertOutcome Outcome { get; init; }
 }
+
+/// <summary>
+/// Result of checking whether a company seller has enough active listing quota for new imported products.
+/// </summary>
+public sealed record CompanyListingLimitCheckResult
+{
+    public bool IsAllowed { get; init; }
+    public int ActiveCount { get; init; }
+    public int NewProductsCount { get; init; }
+    public int MaxLimit { get; init; }
+    public int RemainingSlots { get; init; }
+    public string? ErrorMessage { get; init; }
+}
