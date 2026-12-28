@@ -1,3 +1,5 @@
+using FutureShopBackend.Domain.Enums;
+
 namespace FutureShopBackend.Application.DTO.Catalog;
 
 /// <summary>
@@ -18,4 +20,44 @@ public sealed record ParsedImportRow
     public string? StockQuantity { get; init; }
     public string? ImageUrls { get; init; }
     public string? Tags { get; init; }
+}
+
+/// <summary>
+/// Strongly-typed, validated product row ready to be persisted (created or updated by SKU).
+/// </summary>
+public sealed record ValidatedImportRow
+{
+    public int RowNumber { get; init; }
+    public required string Sku { get; init; }
+    public required string Title { get; init; }
+    public required string Description { get; init; }
+    public int CategoryId { get; init; }
+    public int? BrandId { get; init; }
+    public decimal PriceUah { get; init; }
+    public ProductCondition Condition { get; init; }
+    public int StockQuantity { get; init; }
+    public required IReadOnlyList<string> ImageUrls { get; init; }
+    public IReadOnlyList<string> Tags { get; init; } = [];
+}
+
+/// <summary>
+/// Describes a single validation failure for a specific row and field in an import feed.
+/// </summary>
+public sealed record ImportRowError
+{
+    public int RowNumber { get; init; }
+    public required string Field { get; init; }
+    public required string Message { get; init; }
+
+    public override string ToString() => $"Row {RowNumber} [{Field}]: {Message}";
+}
+
+/// <summary>
+/// Result of validating a single <see cref="ParsedImportRow"/>.
+/// </summary>
+public sealed record ImportRowValidationResult
+{
+    public bool IsValid => Errors.Count == 0 && ValidatedRow is not null;
+    public ValidatedImportRow? ValidatedRow { get; init; }
+    public IReadOnlyList<ImportRowError> Errors { get; init; } = [];
 }
