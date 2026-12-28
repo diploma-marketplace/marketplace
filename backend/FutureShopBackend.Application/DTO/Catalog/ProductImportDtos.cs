@@ -112,3 +112,14 @@ public sealed record ProductImportReport
     public IReadOnlyList<ImportRowError> Errors { get; init; } = [];
     public DateTimeOffset GeneratedAtUtc { get; init; } = DateTimeOffset.UtcNow;
 }
+
+/// <summary>
+/// Result of validating an uploaded import file's extension, MIME type, and size constraints.
+/// </summary>
+public sealed record ImportFileValidationResult
+{
+    public bool IsValid => ErrorMessage is null;
+    public string? Extension { get; init; }
+    public long FileSizeBytes { get; init; }
+    public string? ErrorMessage { get; init; }
+}
