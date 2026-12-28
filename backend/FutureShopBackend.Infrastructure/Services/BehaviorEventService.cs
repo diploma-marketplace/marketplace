@@ -29,7 +29,7 @@ public sealed class BehaviorEventService : IBehaviorEventService
     {
         if (!BehaviorEventSanitizer.TryValidateAndSanitize(request, out var sanitized, out var error) || sanitized is null)
         {
-            throw new AppException(400, "invalid_behavior_event", error ?? "Invalid behavioral event payload.");
+            throw new BadRequestException(error ?? "Invalid behavioral event payload.", "invalid_behavior_event");
         }
 
         // Respect privacy/consent: if neither a consented anonymous cookie nor an authenticated user is present, skip storing.
@@ -46,7 +46,7 @@ public sealed class BehaviorEventService : IBehaviorEventService
 
             if (!productExists)
             {
-                throw new AppException(404, "product_not_found", "Referenced product was not found.");
+                throw new NotFoundException("Referenced product was not found.", "product_not_found");
             }
         }
 
@@ -58,7 +58,7 @@ public sealed class BehaviorEventService : IBehaviorEventService
 
             if (!categoryExists)
             {
-                throw new AppException(404, "category_not_found", "Referenced category was not found.");
+                throw new NotFoundException("Referenced category was not found.", "category_not_found");
             }
         }
 
@@ -106,5 +106,26 @@ public sealed class BehaviorEventService : IBehaviorEventService
         await _db.SaveChangesAsync(ct);
 
         return new TrackBehaviorEventResponse(Accepted: true, EventId: entity.Id);
+    }
+
+    public async Task<int> MergeAnonymousEventsAsync(
+        string anonymousId,
+        int userId,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(anonymousId) || userId <= 0)
+        {
+            return 0;
+        }
+
+        var normalizedAnonId = anonymousId.Trim();
+
+        // Only attach unassigned anonymous events (UserId == null) to prevent
+        // leaking or overwriting another user's behavioral history.
+        return await _db.BehaviorEvents
+            .Where(e => e.AnonymousId == normalizedAnonId && e.UserId == null)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(e => e.UserId, userId),
+                ct);
     }
 }

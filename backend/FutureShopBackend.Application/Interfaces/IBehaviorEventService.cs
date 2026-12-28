@@ -10,4 +10,9 @@ public interface IBehaviorEventService
         int? userId,
         TrackBehaviorEventRequest request,
         CancellationToken ct = default);
+
+    Task<int> MergeAnonymousEventsAsync(
+        string anonymousId,
+        int userId,
+        CancellationToken ct = default);
 }

@@ -1,4 +1,5 @@
 using FutureShopBackend.Api.Auth;
+using FutureShopBackend.Api.Behavior;
 using FutureShopBackend.Application.DTO.Auth;
 using FutureShopBackend.Application.DTO.Common;
 using FutureShopBackend.Application.Interfaces;
@@ -18,7 +19,9 @@ namespace FutureShopBackend.Api.Controllers;
 [Route("api/auth")]
 [Produces("application/json")]
 [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status500InternalServerError)]
-public class AuthController(IAuthService authService) : ControllerBase
+public class AuthController(
+    IAuthService authService,
+    IBehaviorEventService behaviorEventService) : ControllerBase
 {
     /// <summary>
     /// Registers a new user (buyer / private seller / FOP) or company account, dispatches a verification email, and establishes a session cookie.
@@ -36,6 +39,7 @@ public class AuthController(IAuthService authService) : ControllerBase
     {
         var session = await authService.RegisterAsync(request, cancellationToken);
         await SessionCookieHelper.SignInAsync(HttpContext, session, rememberMe: false);
+        await MergeAnonymousBehaviorAsync(session.UserId, cancellationToken);
         return CreatedAtAction(nameof(GetCurrentSession), session);
     }
 
@@ -57,6 +61,7 @@ public class AuthController(IAuthService authService) : ControllerBase
     {
         var session = await authService.LoginAsync(request, cancellationToken);
         await SessionCookieHelper.SignInAsync(HttpContext, session, request.RememberMe);
+        await MergeAnonymousBehaviorAsync(session.UserId, cancellationToken);
         return Ok(session);
     }
 
@@ -190,5 +195,14 @@ public class AuthController(IAuthService authService) : ControllerBase
         }
 
         return Ok(result);
+    }
+
+    private async Task MergeAnonymousBehaviorAsync(int userId, CancellationToken cancellationToken)
+    {
+        var anonymousId = BehaviorCookieHelper.GetAnonymousId(HttpContext);
+        if (!string.IsNullOrEmpty(anonymousId))
+        {
+            await behaviorEventService.MergeAnonymousEventsAsync(anonymousId, userId, cancellationToken);
+        }
     }
 }
