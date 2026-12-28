@@ -9,8 +9,29 @@ namespace FutureShopBackend.Infrastructure.Services;
 /// </summary>
 public sealed class AuthEmailTemplateRenderer(IConfiguration? configuration = null) : IAuthEmailTemplateRenderer
 {
-    private string FrontendBaseUrl =>
-        (configuration?["App:FrontendBaseUrl"] ?? "https://futuremarket.ua").TrimEnd('/');
+    private const string DefaultFrontendBaseUrl = "https://futuremarket.ua";
+
+    private string FrontendBaseUrl => ResolveValidatedFrontendBaseUrl(configuration?["App:FrontendBaseUrl"]);
+
+    private static string ResolveValidatedFrontendBaseUrl(string? configuredUrl)
+    {
+        if (string.IsNullOrWhiteSpace(configuredUrl))
+        {
+            return DefaultFrontendBaseUrl;
+        }
+
+        var trimmed = configuredUrl.Trim().TrimEnd('/');
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var parsed)
+            || (parsed.Scheme != Uri.UriSchemeHttps && parsed.Scheme != Uri.UriSchemeHttp)
+            || !string.IsNullOrEmpty(parsed.UserInfo)
+            || !string.IsNullOrEmpty(parsed.Query)
+            || !string.IsNullOrEmpty(parsed.Fragment))
+        {
+            throw new InvalidOperationException("App:FrontendBaseUrl must be an absolute HTTP or HTTPS URL without credentials, query, or fragment.");
+        }
+
+        return trimmed;
+    }
 
     public RenderedAuthEmail RenderEmailVerification(
         string recipientName,
