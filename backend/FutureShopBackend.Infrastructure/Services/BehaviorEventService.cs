@@ -1,3 +1,4 @@
+using FutureShopBackend.Application.Behavior;
 using FutureShopBackend.Application.DTO.Behavior;
 using FutureShopBackend.Application.Exceptions;
 using FutureShopBackend.Application.Interfaces;
@@ -5,16 +6,19 @@ using FutureShopBackend.Application.Validation;
 using FutureShopBackend.Domain.Entities;
 using FutureShopBackend.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace FutureShopBackend.Infrastructure.Services;
 
 public sealed class BehaviorEventService : IBehaviorEventService
 {
     private readonly AppDbContext _db;
+    private readonly BehaviorTrackingOptions _options;
 
-    public BehaviorEventService(AppDbContext db)
+    public BehaviorEventService(AppDbContext db, IOptions<BehaviorTrackingOptions> options)
     {
         _db = db;
+        _options = options.Value;
     }
 
     public async Task<TrackBehaviorEventResponse> TrackAsync(
@@ -58,6 +62,33 @@ public sealed class BehaviorEventService : IBehaviorEventService
             }
         }
 
+        var now = DateTime.UtcNow;
+        var dedupWindow = _options.GetDedupWindow(sanitized.EventType);
+        if (dedupWindow > TimeSpan.Zero)
+        {
+            var windowStart = now - dedupWindow;
+            var normalizedAnonId = string.IsNullOrEmpty(anonymousId) ? null : anonymousId;
+
+            var query = _db.BehaviorEvents
+                .AsNoTracking()
+                .Where(e =>
+                    e.EventType == sanitized.EventType &&
+                    e.CreatedAt >= windowStart &&
+                    e.ProductId == sanitized.ProductId &&
+                    e.CategoryId == sanitized.CategoryId &&
+                    e.SearchQuery == sanitized.SearchQuery &&
+                    e.FiltersJson == sanitized.FiltersJson);
+
+            query = userId.HasValue
+                ? query.Where(e => e.UserId == userId.Value)
+                : query.Where(e => e.AnonymousId == normalizedAnonId);
+
+            if (await query.AnyAsync(ct))
+            {
+                return new TrackBehaviorEventResponse(Accepted: false, Reason: "duplicate_event");
+            }
+        }
+
         var entity = new BehaviorEvent
         {
             AnonymousId = string.IsNullOrEmpty(anonymousId) ? null : anonymousId,
@@ -68,7 +99,7 @@ public sealed class BehaviorEventService : IBehaviorEventService
             SearchQuery = sanitized.SearchQuery,
             FiltersJson = sanitized.FiltersJson,
             Source = sanitized.Source,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = now
         };
 
         _db.BehaviorEvents.Add(entity);
