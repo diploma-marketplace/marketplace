@@ -1,8 +1,8 @@
+using System.Text;
 using FutureShopBackend.Application.DTO.Catalog;
 using FutureShopBackend.Application.Exceptions;
 using FutureShopBackend.Application.Interfaces;
 using FutureShopBackend.Domain.Enums;
-using System.Text;
 
 namespace FutureShopBackend.Infrastructure.Services.Import;
 
