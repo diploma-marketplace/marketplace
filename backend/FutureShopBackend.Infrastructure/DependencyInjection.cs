@@ -93,7 +93,8 @@ namespace FutureShopBackend.Infrastructure
             services.Configure<FutureShopBackend.Application.Behavior.RecommendationScoringOptions>(
                 configuration.GetSection(FutureShopBackend.Application.Behavior.RecommendationScoringOptions.SectionName));
             services.AddScoped<IBehaviorEventService, BehaviorEventService>();
-            services.AddScoped<IRecommendationScoringService, RecommendationScoringService>();
+            services.AddScoped<RecommendationScoringService>();
+            services.AddScoped<IRecommendationScoringService, CachedRecommendationScoringService>();
             services.AddHostedService<BehaviorEventCleanupService>();
 
             return services;

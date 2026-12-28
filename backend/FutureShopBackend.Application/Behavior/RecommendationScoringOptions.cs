@@ -31,4 +31,7 @@ public sealed class RecommendationScoringOptions
 
     public int MaxHistoryEvents { get; set; } = 200;
     public int MaxCandidates { get; set; } = 500;
+
+    public int CacheTtlSeconds { get; set; } = 120;
+    public int FallbackCacheTtlSeconds { get; set; } = 300;
 }

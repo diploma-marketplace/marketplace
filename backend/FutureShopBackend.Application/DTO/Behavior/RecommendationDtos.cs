@@ -31,3 +31,13 @@ public sealed record RecommendationResult(
     int TotalCount,
     bool IsPersonalized,
     string Strategy);
+
+public sealed record RecommendationsResponse(
+    IReadOnlyList<ScoredProductRecommendation> Items,
+    int Page,
+    int PageSize,
+    int TotalCount,
+    int TotalPages,
+    bool HasNextPage,
+    bool IsPersonalized,
+    string Strategy);
