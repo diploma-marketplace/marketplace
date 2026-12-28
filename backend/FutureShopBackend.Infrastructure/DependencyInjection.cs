@@ -87,6 +87,9 @@ namespace FutureShopBackend.Infrastructure
             services.AddScoped<INotificationService>(sp => sp.GetRequiredService<NotificationService>());
             services.AddScoped<IPriceDropNotificationService>(sp => sp.GetRequiredService<NotificationService>());
 
+            // Behavioral event tracking for personalized recommendations
+            services.AddScoped<IBehaviorEventService, BehaviorEventService>();
+
             return services;
         }
     }
