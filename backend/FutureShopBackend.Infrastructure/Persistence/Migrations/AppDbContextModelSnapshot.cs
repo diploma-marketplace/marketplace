@@ -419,6 +419,80 @@ namespace FutureShopBackend.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("FutureShopBackend.Domain.Entities.BehaviorEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("AnonymousId")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("anonymous_id");
+
+                    b.Property<int?>("CategoryId")
+                        .HasColumnType("integer")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("event_type");
+
+                    b.Property<string>("FiltersJson")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("filters_json");
+
+                    b.Property<int?>("ProductId")
+                        .HasColumnType("integer")
+                        .HasColumnName("product_id");
+
+                    b.Property<string>("SearchQuery")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("search_query");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("source");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_behavior_events");
+
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_behavior_events_category_id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_behavior_events_created_at");
+
+                    b.HasIndex("AnonymousId", "CreatedAt")
+                        .HasDatabaseName("ix_behavior_events_anonymous_id_created_at");
+
+                    b.HasIndex("UserId", "CreatedAt")
+                        .HasDatabaseName("ix_behavior_events_user_id_created_at");
+
+                    b.HasIndex("ProductId", "EventType", "CreatedAt")
+                        .HasDatabaseName("ix_behavior_events_product_id_event_type_created_at");
+
+                    b.ToTable("behavior_events", (string)null);
+                });
+
             modelBuilder.Entity("FutureShopBackend.Domain.Entities.Brand", b =>
                 {
                     b.Property<int>("Id")
@@ -1758,6 +1832,33 @@ namespace FutureShopBackend.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_auth_tokens_users_user_id");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("FutureShopBackend.Domain.Entities.BehaviorEvent", b =>
+                {
+                    b.HasOne("FutureShopBackend.Domain.Entities.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_behavior_events_categories_category_id");
+
+                    b.HasOne("FutureShopBackend.Domain.Entities.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_behavior_events_products_product_id");
+
+                    b.HasOne("FutureShopBackend.Domain.Entities.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_behavior_events_users_user_id");
+
+                    b.Navigation("Category");
+
+                    b.Navigation("Product");
 
                     b.Navigation("User");
                 });
