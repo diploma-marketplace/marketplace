@@ -500,6 +500,8 @@ public sealed class CommerceService(
             .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken)
             ?? throw new UnauthorizedException();
 
+        ServiceHelpers.EnsureEmailConfirmed(buyer);
+
         // Only individual users and FOP accounts (RoleId 3) can act as buyers and place orders.
         if (buyer.RoleId != 3)
         {

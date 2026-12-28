@@ -19,7 +19,19 @@ namespace FutureShopBackend.Infrastructure
                 o.UseNpgsql(configuration.GetConnectionString("Default"))
                  .UseSnakeCaseNamingConvention());
 
-            services.AddIdentityCore<ApplicationUser>(o => o.User.RequireUniqueEmail = true)
+            services.AddIdentityCore<ApplicationUser>(o =>
+                {
+                    o.User.RequireUniqueEmail = true;
+                    o.Password.RequiredLength = 8;
+                    o.Password.RequireDigit = true;
+                    o.Password.RequireLowercase = true;
+                    o.Password.RequireUppercase = true;
+                    o.Password.RequireNonAlphanumeric = true;
+                    o.Password.RequiredUniqueChars = 4;
+                    o.Lockout.AllowedForNewUsers = true;
+                    o.Lockout.MaxFailedAccessAttempts = 5;
+                    o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+                })
                 .AddRoles<ApplicationRole>()
                 .AddEntityFrameworkStores<AppDbContext>();
 
@@ -69,6 +81,7 @@ namespace FutureShopBackend.Infrastructure
 
             // User notifications, wishlist price-drop alerting, and transactional email delivery
             services.AddSingleton<IPriceDropEmailTemplateRenderer, PriceDropEmailTemplateRenderer>();
+            services.AddSingleton<IAuthEmailTemplateRenderer, AuthEmailTemplateRenderer>();
             services.AddScoped<IEmailSender, SmtpEmailSender>();
             services.AddScoped<NotificationService>();
             services.AddScoped<INotificationService>(sp => sp.GetRequiredService<NotificationService>());

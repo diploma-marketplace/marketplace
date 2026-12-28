@@ -239,6 +239,8 @@ public sealed class PaymentService(
             .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken)
             ?? throw new UnauthorizedException();
 
+        ServiceHelpers.EnsureEmailConfirmed(user);
+
         // Only individual users and FOP accounts (RoleId 3) can act as buyers and pay for orders.
         if (user.RoleId != 3)
         {

@@ -31,6 +31,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<SellerVerificationRequest> SellerVerificationRequests => Set<SellerVerificationRequest>();
+    public DbSet<AuthToken> AuthTokens => Set<AuthToken>();
 
     // Converts an Enum value to a lowercase string representation ("pending", "fop", "new", etc.)
     private static ValueConverter<TEnum, string> Lower<TEnum>() where TEnum : struct, Enum
@@ -465,6 +466,28 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
                 .HasForeignKey(p => p.OrderId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(p => p.User).WithMany()
                 .HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ───────── AUTH TOKENS (HASHED ONE-TIME TOKENS WITH TTL) ─────────
+        b.Entity<AuthToken>(e =>
+        {
+            e.ToTable("auth_tokens", t =>
+                t.HasCheckConstraint("ck_auth_tokens_expires_after_created", "expires_at > created_at"));
+
+            e.Property(t => t.Purpose).HasConversion(Lower<AuthTokenPurpose>()).HasMaxLength(32);
+            e.Property(t => t.TokenHash).IsRequired().HasMaxLength(64);
+            e.Property(t => t.Status).HasConversion(Lower<AuthTokenStatus>()).HasMaxLength(20)
+                .HasDefaultValue(AuthTokenStatus.Active)
+                .HasSentinel(AuthTokenStatus.Active);
+            e.Property(t => t.CreatedAt).HasDefaultValueSql("now()");
+            e.Property(t => t.RequestedFromIp).HasMaxLength(64);
+
+            e.HasIndex(t => t.TokenHash).IsUnique();
+            e.HasIndex(t => new { t.UserId, t.Purpose, t.Status });
+            e.HasIndex(t => t.ExpiresAt);
+
+            e.HasOne(t => t.User).WithMany()
+                .HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

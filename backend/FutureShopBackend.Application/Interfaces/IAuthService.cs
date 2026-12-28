@@ -11,6 +11,8 @@ public interface IAuthService
     Task<AuthSessionResponse> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default);
     Task<AuthSessionResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default);
     Task<AuthSessionResponse> GetCurrentSessionAsync(int userId, CancellationToken cancellationToken = default);
+    Task<MessageResponse> RequestEmailVerificationAsync(RequestEmailVerificationRequest request, CancellationToken cancellationToken = default);
+    Task<MessageResponse> ConfirmEmailAsync(ConfirmEmailRequest request, CancellationToken cancellationToken = default);
     Task<MessageResponse> VerifyContactAsync(VerifyContactRequest request, CancellationToken cancellationToken = default);
     Task<MessageResponse> ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken cancellationToken = default);
     Task<MessageResponse> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken = default);

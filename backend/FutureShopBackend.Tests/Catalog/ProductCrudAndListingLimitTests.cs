@@ -169,6 +169,7 @@ public class ProductCrudAndListingLimitTests
             Id = 31,
             UserName = "unverified-company@test.com",
             Email = "unverified-company@test.com",
+            EmailConfirmed = true,
             PasswordHash = "dummy_hash_31",
             FullName = "Unverified Company",
             CompanyName = "Pending LLC",

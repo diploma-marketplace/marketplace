@@ -725,6 +725,8 @@ public sealed class CatalogService(
         var seller = await db.Users.FirstOrDefaultAsync(u => u.Id == sellerId, cancellationToken)
             ?? throw new UnauthorizedException();
 
+        ServiceHelpers.EnsureEmailConfirmed(seller);
+
         var categoryExists = await db.Categories.AnyAsync(c => c.Id == request.CategoryId, cancellationToken);
         if (!categoryExists)
         {
