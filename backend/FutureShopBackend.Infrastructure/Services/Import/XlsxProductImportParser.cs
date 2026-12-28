@@ -1,11 +1,11 @@
-using System.IO.Compression;
-using System.Text;
-using System.Xml;
-using System.Xml.Linq;
 using FutureShopBackend.Application.DTO.Catalog;
 using FutureShopBackend.Application.Exceptions;
 using FutureShopBackend.Application.Interfaces;
 using FutureShopBackend.Domain.Enums;
+using System.IO.Compression;
+using System.Text;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace FutureShopBackend.Infrastructure.Services.Import;
 

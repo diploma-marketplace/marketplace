@@ -1,10 +1,10 @@
-using System.Text.Json;
 using FutureShopBackend.Application.Behavior;
 using FutureShopBackend.Application.DTO.Behavior;
 using FutureShopBackend.Application.Interfaces;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using System.Text.Json;
 
 namespace FutureShopBackend.Infrastructure.Services;
 

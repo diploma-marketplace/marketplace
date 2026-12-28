@@ -1,5 +1,4 @@
 using FutureShopBackend.Application.DTO.Behavior;
-using FutureShopBackend.Application.Interfaces;
 
 namespace FutureShopBackend.Application.Interfaces;
 

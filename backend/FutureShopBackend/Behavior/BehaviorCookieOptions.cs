@@ -1,5 +1,3 @@
-using Microsoft.AspNetCore.Http;
-
 namespace FutureShopBackend.Api.Behavior;
 
 /// <summary>

@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Http;
 using System.Text.RegularExpressions;
 
 namespace FutureShopBackend.Api.Behavior;

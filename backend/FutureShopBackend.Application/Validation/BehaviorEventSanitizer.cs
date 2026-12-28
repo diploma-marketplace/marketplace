@@ -1,7 +1,7 @@
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using FutureShopBackend.Application.DTO.Behavior;
 using FutureShopBackend.Domain.Enums;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace FutureShopBackend.Application.Validation;
 
