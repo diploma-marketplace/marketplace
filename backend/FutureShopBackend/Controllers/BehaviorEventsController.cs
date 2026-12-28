@@ -3,6 +3,7 @@ using FutureShopBackend.Application.DTO.Behavior;
 using FutureShopBackend.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace FutureShopBackend.Api.Controllers;
 
@@ -26,10 +27,12 @@ public sealed class BehaviorEventsController : ControllerBase
     /// Requires either an authenticated user or a consented anonymous behavioral cookie.
     /// </summary>
     [AllowAnonymous]
+    [EnableRateLimiting("behavior-ingest")]
     [HttpPost]
     [ProducesResponseType(typeof(TrackBehaviorEventResponse), StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Track(
         [FromBody] TrackBehaviorEventRequest request,
         CancellationToken ct)

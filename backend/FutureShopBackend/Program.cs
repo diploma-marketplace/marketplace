@@ -50,7 +50,7 @@ builder.Services.AddRateLimiter(options =>
         {
             Status = StatusCodes.Status429TooManyRequests,
             Code = "RATE_LIMIT_EXCEEDED",
-            Message = "Too many authentication requests. Please try again later.",
+            Message = "Too many requests. Please try again later.",
             TraceId = Activity.Current?.Id ?? context.HttpContext.TraceIdentifier,
             Timestamp = DateTimeOffset.UtcNow
         };
@@ -65,6 +65,8 @@ builder.Services.AddRateLimiter(options =>
     var emailWindowSeconds = builder.Configuration.GetValue("RateLimiting:Auth:EmailWindowSeconds", 60);
     var tokenLimit = builder.Configuration.GetValue("RateLimiting:Auth:TokenPermitLimit", 10);
     var tokenWindowSeconds = builder.Configuration.GetValue("RateLimiting:Auth:TokenWindowSeconds", 60);
+    var behaviorIngestLimit = builder.Configuration.GetValue("RateLimiting:Behavior:IngestPermitLimit", 60);
+    var behaviorIngestWindowSeconds = builder.Configuration.GetValue("RateLimiting:Behavior:IngestWindowSeconds", 60);
 
     static string ResolveClientPartitionKey(HttpContext ctx)
         => ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
@@ -95,6 +97,16 @@ builder.Services.AddRateLimiter(options =>
         {
             PermitLimit = Math.Max(1, tokenLimit),
             Window = TimeSpan.FromSeconds(Math.Max(1, tokenWindowSeconds)),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
+
+    options.AddPolicy("behavior-ingest", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ResolveClientPartitionKey(ctx),
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = Math.Max(1, behaviorIngestLimit),
+            Window = TimeSpan.FromSeconds(Math.Max(1, behaviorIngestWindowSeconds)),
             QueueLimit = 0,
             AutoReplenishment = true
         }));

@@ -11,6 +11,7 @@ public static partial class BehaviorCookieHelper
 {
     public const string HttpContextItemKey = "Behavior.AnonymousId";
     private const int AnonymousIdLength = 32;
+    private const int MaxConsentValueLength = 32;
 
     private static readonly HashSet<string> GrantedConsentValues = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -57,8 +58,39 @@ public static partial class BehaviorCookieHelper
     }
 
     /// <summary>
+    /// Strictly validates a consent token from a cookie or header against length limits,
+    /// control characters (CRLF/null), and cookie/header delimiters.
+    /// </summary>
+    private static bool TryNormalizeConsentValue(string? rawValue, out string normalized)
+    {
+        normalized = string.Empty;
+        if (string.IsNullOrWhiteSpace(rawValue))
+        {
+            return false;
+        }
+
+        var trimmed = rawValue.Trim();
+        if (trimmed.Length == 0 || trimmed.Length > MaxConsentValueLength)
+        {
+            return false;
+        }
+
+        foreach (var ch in trimmed)
+        {
+            if (char.IsControl(ch) || ch is ';' or ',' or '=' or '"' or '\'' or '\\')
+            {
+                return false;
+            }
+        }
+
+        normalized = trimmed;
+        return true;
+    }
+
+    /// <summary>
     /// Determines whether the request carries valid analytics/behavioral consent.
     /// Checks the consent cookie first, then falls back to the configured consent header.
+    /// Rejects malformed, overly long, injected, or ambiguous multi-value headers.
     /// </summary>
     public static bool HasAnalyticsConsent(HttpContext httpContext, BehaviorCookieOptions options)
     {
@@ -68,27 +100,32 @@ public static partial class BehaviorCookieHelper
         }
 
         if (httpContext.Request.Cookies.TryGetValue(options.ConsentCookieName, out var cookieConsent) &&
-            !string.IsNullOrWhiteSpace(cookieConsent))
+            TryNormalizeConsentValue(cookieConsent, out var normalizedCookieConsent))
         {
-            var trimmed = cookieConsent.Trim();
-            if (GrantedConsentValues.Contains(trimmed))
+            if (GrantedConsentValues.Contains(normalizedCookieConsent))
             {
                 return true;
             }
 
-            if (DeniedConsentValues.Contains(trimmed))
+            if (DeniedConsentValues.Contains(normalizedCookieConsent))
             {
                 return false;
             }
         }
 
         if (!string.IsNullOrWhiteSpace(options.ConsentHeaderName) &&
-            httpContext.Request.Headers.TryGetValue(options.ConsentHeaderName, out var headerValues))
+            httpContext.Request.Headers.TryGetValue(options.ConsentHeaderName, out var headerValues) &&
+            headerValues.Count == 1 &&
+            TryNormalizeConsentValue(headerValues[0], out var normalizedHeaderConsent))
         {
-            var headerConsent = headerValues.ToString().Trim();
-            if (GrantedConsentValues.Contains(headerConsent))
+            if (GrantedConsentValues.Contains(normalizedHeaderConsent))
             {
                 return true;
+            }
+
+            if (DeniedConsentValues.Contains(normalizedHeaderConsent))
+            {
+                return false;
             }
         }
 

@@ -152,4 +152,39 @@ public class BehaviorCookieHelperTests
         Assert.False(cookieOptions.IsEssential);
         Assert.Equal(SameSiteMode.Lax, cookieOptions.SameSite);
     }
+
+    [Theory]
+    [InlineData("accepted\r\nX-Injected: 1")]
+    [InlineData("accepted; Path=/")]
+    [InlineData("accepted,denied")]
+    [InlineData("accepted=1")]
+    [InlineData("accepted\"")]
+    public void HasAnalyticsConsent_RejectsInjectedHeaderValues(string rawHeaderValue)
+    {
+        var context = new DefaultHttpContext();
+        var options = new BehaviorCookieOptions { RequireExplicitConsent = true };
+        context.Request.Headers[options.ConsentHeaderName] = rawHeaderValue;
+
+        Assert.False(BehaviorCookieHelper.HasAnalyticsConsent(context, options));
+    }
+
+    [Fact]
+    public void HasAnalyticsConsent_RejectsMultipleConsentHeaders()
+    {
+        var context = new DefaultHttpContext();
+        var options = new BehaviorCookieOptions { RequireExplicitConsent = true };
+        context.Request.Headers[options.ConsentHeaderName] = new[] { "accepted", "denied" };
+
+        Assert.False(BehaviorCookieHelper.HasAnalyticsConsent(context, options));
+    }
+
+    [Fact]
+    public void HasAnalyticsConsent_WithValidHeader_ReturnsTrue()
+    {
+        var context = new DefaultHttpContext();
+        var options = new BehaviorCookieOptions { RequireExplicitConsent = true };
+        context.Request.Headers[options.ConsentHeaderName] = "accepted";
+
+        Assert.True(BehaviorCookieHelper.HasAnalyticsConsent(context, options));
+    }
 }
