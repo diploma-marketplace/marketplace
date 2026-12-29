@@ -54,3 +54,7 @@ export function deleteUser(id: number): Promise<void> {
     if (USE_MOCKS) return mockDeleteUser(id)
     return request<void>(`/admin/users/${id}`, {method: "DELETE"})
 }
+
+export function deactivateMe(): Promise<void> {
+    return request<void>('/users/me', {method: "DELETE"})
+}

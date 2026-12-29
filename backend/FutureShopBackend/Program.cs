@@ -1,4 +1,6 @@
 using FutureShopBackend.Api;
+using FutureShopBackend.Api.Auth;
+using FutureShopBackend.Api.Behavior;
 using FutureShopBackend.Api.Hubs;
 using FutureShopBackend.Api.Middleware;
 using FutureShopBackend.Application.DTO.Common;
@@ -12,6 +14,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Diagnostics;
 using System.Security.Claims;
 using System.Text.Json;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -26,6 +29,87 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 });
 
 builder.Services.AddAuthorization();
+builder.Services.Configure<BehaviorCookieOptions>(
+    builder.Configuration.GetSection(BehaviorCookieOptions.SectionName));
+
+// Rate limiting for authentication endpoints (brute-force and email-spam protection, partitioned per client IP).
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, ct) =>
+    {
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+        {
+            context.HttpContext.Response.Headers.RetryAfter = Math.Ceiling(retryAfter.TotalSeconds).ToString();
+        }
+
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        context.HttpContext.Response.ContentType = "application/json";
+        var error = new ApiErrorResponse
+        {
+            Status = StatusCodes.Status429TooManyRequests,
+            Code = "RATE_LIMIT_EXCEEDED",
+            Message = "Too many requests. Please try again later.",
+            TraceId = Activity.Current?.Id ?? context.HttpContext.TraceIdentifier,
+            Timestamp = DateTimeOffset.UtcNow
+        };
+        await context.HttpContext.Response.WriteAsync(
+            JsonSerializer.Serialize(error, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            ct);
+    };
+
+    var loginLimit = builder.Configuration.GetValue("RateLimiting:Auth:LoginPermitLimit", 10);
+    var loginWindowSeconds = builder.Configuration.GetValue("RateLimiting:Auth:LoginWindowSeconds", 60);
+    var emailLimit = builder.Configuration.GetValue("RateLimiting:Auth:EmailPermitLimit", 5);
+    var emailWindowSeconds = builder.Configuration.GetValue("RateLimiting:Auth:EmailWindowSeconds", 60);
+    var tokenLimit = builder.Configuration.GetValue("RateLimiting:Auth:TokenPermitLimit", 10);
+    var tokenWindowSeconds = builder.Configuration.GetValue("RateLimiting:Auth:TokenWindowSeconds", 60);
+    var behaviorIngestLimit = builder.Configuration.GetValue("RateLimiting:Behavior:IngestPermitLimit", 60);
+    var behaviorIngestWindowSeconds = builder.Configuration.GetValue("RateLimiting:Behavior:IngestWindowSeconds", 60);
+
+    static string ResolveClientPartitionKey(HttpContext ctx)
+        => ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+    options.AddPolicy("auth-login", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ResolveClientPartitionKey(ctx),
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = Math.Max(1, loginLimit),
+            Window = TimeSpan.FromSeconds(Math.Max(1, loginWindowSeconds)),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
+
+    options.AddPolicy("auth-email", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ResolveClientPartitionKey(ctx),
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = Math.Max(1, emailLimit),
+            Window = TimeSpan.FromSeconds(Math.Max(1, emailWindowSeconds)),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
+
+    options.AddPolicy("auth-token", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ResolveClientPartitionKey(ctx),
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = Math.Max(1, tokenLimit),
+            Window = TimeSpan.FromSeconds(Math.Max(1, tokenWindowSeconds)),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
+
+    options.AddPolicy("behavior-ingest", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ResolveClientPartitionKey(ctx),
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = Math.Max(1, behaviorIngestLimit),
+            Window = TimeSpan.FromSeconds(Math.Max(1, behaviorIngestWindowSeconds)),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
+});
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie();
@@ -58,7 +142,7 @@ builder.Services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDef
             var userState = await db.Users
                 .AsNoTracking()
                 .Where(u => u.Id == userId)
-                .Select(u => new { u.AccountStatus, u.LockoutEnabled, u.LockoutEnd, u.RoleId })
+                .Select(u => new { u.AccountStatus, u.LockoutEnabled, u.LockoutEnd, u.RoleId, u.SecurityStamp })
                 .FirstOrDefaultAsync(ctx.HttpContext.RequestAborted);
 
             var now = DateTimeOffset.UtcNow;
@@ -68,6 +152,16 @@ builder.Services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDef
                 (userState.LockoutEnabled && userState.LockoutEnd > now);
 
             if (isBlockedOrDeactivated)
+            {
+                ctx.RejectPrincipal();
+                await ctx.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                return;
+            }
+
+            // Revoke the session immediately if the user's SecurityStamp changed (e.g. password reset or password change).
+            var cookieStamp = ctx.Principal?.FindFirstValue(SessionCookieHelper.SecurityStampClaimType);
+            if (!string.IsNullOrEmpty(userState!.SecurityStamp) &&
+                !string.Equals(cookieStamp, userState.SecurityStamp, StringComparison.Ordinal))
             {
                 ctx.RejectPrincipal();
                 await ctx.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -144,8 +238,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseStaticFiles();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<BehaviorCookieMiddleware>();
 app.MapControllers();
 app.MapHub<ChatHub>("/hubs/chat");
 

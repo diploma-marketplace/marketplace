@@ -58,3 +58,22 @@ public enum SellerAnalyticsTier
     Basic,
     Extended
 }
+
+/// <summary>
+/// Purpose of a single-use cryptographic authentication token stored as a hash in the database.
+/// </summary>
+public enum AuthTokenPurpose
+{
+    EmailVerification,
+    PasswordReset
+}
+
+/// <summary>
+/// Lifecycle status of a single-use authentication token.
+/// </summary>
+public enum AuthTokenStatus
+{
+    Active,
+    Used,
+    Revoked
+}

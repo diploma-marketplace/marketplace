@@ -195,6 +195,10 @@ public sealed record CreateReportRequest
 
     [StringLength(2000)]
     public string? Description { get; init; }
+
+    /// <summary>Optional evidence screenshot URLs (up to 5 uploaded or external image URLs).</summary>
+    [MaxLength(5)]
+    public IReadOnlyList<string>? ScreenshotUrls { get; init; }
 }
 
 /// <summary>
@@ -209,6 +213,7 @@ public sealed record ReportDetailsDto
     public int TargetId { get; init; }
     public string Reason { get; init; } = string.Empty;
     public string? Description { get; init; }
+    public IReadOnlyList<string> ScreenshotUrls { get; init; } = [];
     public ReportStatus Status { get; init; }
     public string? ModeratorNote { get; init; }
     public DateTimeOffset CreatedAt { get; init; }

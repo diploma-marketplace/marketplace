@@ -7,6 +7,8 @@
   background: var(--color-category-tile);
   color: var(--color-button-text);
   text-align: center;
+  width: 100%;
+  max-width: 10rem;
 }
 
 .card:hover {

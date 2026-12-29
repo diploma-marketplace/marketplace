@@ -1,11 +1,14 @@
 import type { Product, SellerType } from '../model/types';
 import styles from './ProductCard.module.css';
+import { Link } from 'react-router-dom';
 import { useRef, useState } from 'react';
 import { useQuickView } from '../api/hooks';
 import { ProductQuickView } from './ProductQuickView';
 import { useAddCartItem } from '@/entities/cart';
 import { useWishlist } from '@/entities/wishlist/model/useWishlist';
-import { Button } from '@/shared/ui';
+import { Badge, Button } from '@/shared/ui';
+import { ProductPreview, ReportButton } from '@/features/report';
+import { useAuth } from '@/features/auth';
 
 const priceFormat = new Intl.NumberFormat('uk-UA', {
   style: 'currency',
@@ -31,6 +34,7 @@ export function ProductCard({ product, layout = 'grid' }: ProductCardProps) {
   const { add, remove, isSaved } = useWishlist();
   const saved = isSaved(product.id);
   const imageUrl = product.imageUrl ?? data?.imageUrls[0];
+  const { session } = useAuth();
 
   const cardRef = useRef<HTMLDivElement>(null);
   const [openUp, setOpenUp] = useState(false);
@@ -88,14 +92,37 @@ export function ProductCard({ product, layout = 'grid' }: ProductCardProps) {
         )}
 
         <div className={styles.info}>
-          <h3 className={styles.title}>{product.title}</h3>
+          <h3 className={styles.title}>
+            <Link to={`/product/${product.id}`} className={styles.link}>
+              {product.title}
+            </Link>
+          </h3>
+
           <p className={styles.meta}>
             {[product.brand, product.condition === 'used' ? 'Used' : 'New']
               .filter(Boolean)
               .join(' · ')}
           </p>
+
           <p className={styles.price}>{priceFormat.format(product.price)}</p>
-          <span className={styles.badge}>{SELLER_LABEL[product.sellerType]}</span>
+
+          <div className={styles.reportSection}>
+            <Badge size="sm">{SELLER_LABEL[product.sellerType]}</Badge>
+            {session?.userId !== product.sellerId && (
+              <ReportButton
+                type="Product"
+                targetId={product.id}
+                preview={
+                  <ProductPreview
+                    imageUrl={imageUrl}
+                    title={product.title}
+                    price={product.price}
+                    sellerType={product.sellerType}
+                  />
+                }
+              />
+            )}
+          </div>
 
           <Button
             variant="primary"

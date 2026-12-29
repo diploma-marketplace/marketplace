@@ -93,9 +93,49 @@
     "moving": "Moving...",
     "moveToCart": "Move to cart",
     "remove": "Remove"
+  },  
   "admin": {
     "table": {
       "showing": "Showing {{from}}-{{to}} of {{total}}"
+    }
+  },
+  "reviews": {
+    "ratingOutOf": "Rated {{value}} out of 5",
+    "count_one": "{{count}} review",
+    "count_other": "{{count}} reviews",
+    "noRating": "No reviews yet",
+    "seller": "Seller",
+    "verified": "Verified purchase",
+    "pros": "Pros",
+    "cons": "Cons",
+    "sellerReply": "Seller's reply",
+    "formTitle": "Write a review",
+    "buyersOnly": "Only buyers of this product can leave a review.",
+    "yourRating": "Your rating",
+    "fields": {
+      "comment": "Comment (optional)",
+      "pros": "Pros (optional)",
+      "cons": "Cons (optional)"
+    },
+    "submit": "Submit review",
+    "submitting": "Sending…",
+    "thanks": "Thank you! Your review is published.",
+    "loginToReview": "Log in to leave a review.",
+    "loadError": "Could not load reviews.",
+    "emptyTitle": "No reviews yet",
+    "emptyText": "Buyers' impressions will appear here.",
+    "errors": {
+      "rating": "Choose a rating from 1 to 5 stars.",
+      "tooLong": "No more than {{max}} characters.",
+      "purchaseRequired": "You can review this product only after buying it.",
+      "alreadyExists": "You have already reviewed this product.",
+      "ownProduct": "You cannot review your own product.",
+      "forbidden": "Only buyer accounts can leave reviews.",
+      "sessionExpired": "Your session has expired. Log in again.",
+      "invalid": "The server rejected the data. Check the fields and try again.",
+      "tooMany": "Too many requests. Try again a bit later.",
+      "network": "Cannot reach the server. Check your connection and try again.",
+      "unknown": "Could not send the review. Please try again."
     }
   }
 }

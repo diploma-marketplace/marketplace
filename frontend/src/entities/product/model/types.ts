@@ -71,10 +71,17 @@ export interface ProductFacets {
   priceRange: { min: number; max: number };
 }
 
+export interface ProductSpec {
+  attributeId: number;
+  name: string;
+  value: string;
+  unit?: string | null;
+}
+
 export interface ProductSellerSummary {
   id: number;
   displayName: string;
-  sellerType: string;
+  sellerType: SellerType;
   isVerifiedSeller: boolean;
   rating: number;
   reviewsCount: number;
@@ -101,5 +108,25 @@ export interface ProductQuickView {
   imageUrls: string[];
   shortDescription: string;
   keySpecifications: ProductAttributeValue[];
+  seller: ProductSellerSummary;
+}
+
+export interface ProductPageDetails {
+  id: number;
+  title: string;
+  description: string;
+  price: number;
+  previousPrice?: number | null;
+  condition: Condition;
+  isMarketplace: boolean;
+  stockQuantity: number;
+  isInStock: boolean;
+  rating: number;
+  reviewsCount: number;
+  categoryId: number;
+  categoryName: string;
+  brandName?: string | null;
+  imageUrls: string[];
+  specifications: ProductSpec[];
   seller: ProductSellerSummary;
 }

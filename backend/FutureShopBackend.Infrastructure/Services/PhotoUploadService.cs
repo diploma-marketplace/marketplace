@@ -96,14 +96,32 @@ public sealed class PhotoUploadService(IWebHostEnvironment? webHostEnvironment =
         }
     }
 
+    private static readonly HashSet<string> AllowedSubfolders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "products",
+        "reports"
+    };
+
     public async Task<string> UploadPhotoAsync(IFormFile file, CancellationToken cancellationToken = default)
     {
         ValidatePhoto(file);
-        return await SaveValidatedPhotoAsync(file, cancellationToken);
+        return await SaveValidatedPhotoAsync(file, "products", cancellationToken);
     }
 
-    public async Task<IReadOnlyList<string>> UploadPhotosAsync(IEnumerable<IFormFile> files, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<string>> UploadPhotosAsync(IEnumerable<IFormFile> files, CancellationToken cancellationToken = default)
+        => UploadPhotosAsync(files, "products", cancellationToken);
+
+    public async Task<IReadOnlyList<string>> UploadPhotosAsync(
+        IEnumerable<IFormFile> files,
+        string subfolder,
+        CancellationToken cancellationToken = default)
     {
+        var normalizedSubfolder = string.IsNullOrWhiteSpace(subfolder) ? "products" : subfolder.Trim().ToLowerInvariant();
+        if (!AllowedSubfolders.Contains(normalizedSubfolder))
+        {
+            throw new BadRequestException($"Upload folder '{subfolder}' is not supported.", "INVALID_UPLOAD_FOLDER");
+        }
+
         var fileList = files?.ToList() ?? [];
         if (fileList.Count == 0)
         {
@@ -124,18 +142,18 @@ public sealed class PhotoUploadService(IWebHostEnvironment? webHostEnvironment =
         var uploadedUrls = new List<string>(fileList.Count);
         foreach (var file in fileList)
         {
-            var url = await SaveValidatedPhotoAsync(file, cancellationToken);
+            var url = await SaveValidatedPhotoAsync(file, normalizedSubfolder, cancellationToken);
             uploadedUrls.Add(url);
         }
 
         return uploadedUrls;
     }
 
-    private async Task<string> SaveValidatedPhotoAsync(IFormFile file, CancellationToken cancellationToken)
+    private async Task<string> SaveValidatedPhotoAsync(IFormFile file, string subfolder, CancellationToken cancellationToken)
     {
         var webRoot = webHostEnvironment?.WebRootPath
             ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
-        var uploadsDir = Path.Combine(webRoot, "uploads", "products");
+        var uploadsDir = Path.Combine(webRoot, "uploads", subfolder);
 
         if (!Directory.Exists(uploadsDir))
         {
@@ -149,6 +167,6 @@ public sealed class PhotoUploadService(IWebHostEnvironment? webHostEnvironment =
         await using var targetStream = new FileStream(physicalPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true);
         await file.CopyToAsync(targetStream, cancellationToken);
 
-        return $"/uploads/products/{fileName}";
+        return $"/uploads/{subfolder}/{fileName}";
     }
 }

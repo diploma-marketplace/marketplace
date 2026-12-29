@@ -1,0 +1,99 @@
+.stars {
+  display: inline-flex;
+  flex: 0 0 auto;
+  vertical-align: middle;
+}
+
+.slot {
+  position: relative;
+  display: block;
+}
+
+.sm .slot {
+  width: 16px;
+  height: 16px;
+}
+
+.md .slot {
+  width: 20px;
+  height: 20px;
+}
+
+.lg .slot {
+  width: 28px;
+  height: 28px;
+}
+
+.slot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  overflow: hidden;
+}
+
+.sm .fill svg {
+  width: 16px;
+}
+
+.md .fill svg {
+  width: 20px;
+}
+
+.lg .fill svg {
+  width: 28px;
+}
+
+.empty {
+  fill: color-mix(in srgb, var(--color-text-muted) 30%, transparent);
+}
+
+.filled {
+  fill: var(--color-button);
+}
+
+.fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  padding: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.options {
+  display: inline-flex;
+}
+
+.option {
+  padding: var(--space-1);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.option svg {
+  display: block;
+  width: 32px;
+  height: 32px;
+}
+
+.option:focus-within {
+  outline: 2px solid var(--color-text);
+}
+
+.fieldset:disabled .option {
+  cursor: not-allowed;
+}
+
+.error {
+  margin: 0;
+  color: var(--color-error);
+  font-size: 0.8rem;
+}

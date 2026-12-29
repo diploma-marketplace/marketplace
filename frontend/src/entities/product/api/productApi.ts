@@ -15,9 +15,11 @@ import type {
   ProductsPage,
   ProductQuickView,
   SellerType,
-  SortKey, ProductInput, ProductDetails,
+  SortKey, ProductInput, ProductDetails, ProductPageDetails,
 } from '../model/types';
 import {request} from "@/shared/api";
+import { type ApiProductDetails, mapProductDetails } from './mapProductDetails';
+import { mockFetchProductPage } from './mockDetails';
 
 interface ProductCardDto {
   id: number;
@@ -148,6 +150,15 @@ export async function fetchFacets(category?: string): Promise<ProductFacets> {
       max: Math.ceil(hi.items[0]?.priceUah ?? 0),
     },
   };
+}
+
+export async function fetchProductPage(
+  id: number,
+  signal?: AbortSignal,
+): Promise<ProductPageDetails> {
+  if (USE_MOCKS) return mockFetchProductPage(id, signal);
+  const dto = await request<ApiProductDetails>(`/products/${id}`, { signal });
+  return mapProductDetails(dto);
 }
 
 export function fetchQuickView(id: number, signal?: AbortSignal): Promise<ProductQuickView> {

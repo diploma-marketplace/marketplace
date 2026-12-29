@@ -1,8 +1,10 @@
+using FutureShopBackend.Api.Auth;
 using FutureShopBackend.Application.DTO.Common;
 using FutureShopBackend.Application.DTO.Users;
 using FutureShopBackend.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace FutureShopBackend.Api.Controllers;
 
@@ -15,7 +17,8 @@ namespace FutureShopBackend.Api.Controllers;
 [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status500InternalServerError)]
 public class ProfileController(
     IUserService userService,
-    ISellerService sellerService) : ControllerBase
+    ISellerService sellerService,
+    IAuthService? authService = null) : ControllerBase
 {
     /// <summary>
     /// Retrieves the full private profile of the currently authenticated user or company.
@@ -46,24 +49,34 @@ public class ProfileController(
         CancellationToken cancellationToken)
     {
         var profile = await userService.UpdateMyProfileAsync(request, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(request.NewPassword) && HttpContext is not null && authService is not null)
+        {
+            await SessionCookieHelper.RotateCurrentSessionAsync(HttpContext, authService, cancellationToken);
+        }
         return Ok(profile);
     }
 
     /// <summary>
-    /// Changes the password of the currently authenticated user account.
+    /// Changes the password of the currently authenticated user account and rotates the active session cookie.
     /// </summary>
     /// <param name="request">Current and new password.</param>
     /// <param name="cancellationToken">Request cancellation token.</param>
     [Authorize(Roles = "User, Company, Admin")]
+    [EnableRateLimiting("auth-login")]
     [HttpPut("me/password")]
     [ProducesResponseType(typeof(MessageResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<MessageResponse>> ChangePassword(
         [FromBody] ChangePasswordRequest request,
         CancellationToken cancellationToken)
     {
         var result = await userService.ChangePasswordAsync(request, cancellationToken);
+        if (HttpContext is not null && authService is not null)
+        {
+            await SessionCookieHelper.RotateCurrentSessionAsync(HttpContext, authService, cancellationToken);
+        }
         return Ok(result);
     }
 

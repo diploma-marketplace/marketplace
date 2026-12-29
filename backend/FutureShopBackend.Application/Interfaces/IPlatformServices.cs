@@ -3,6 +3,7 @@ using FutureShopBackend.Application.DTO.Common;
 using FutureShopBackend.Application.DTO.Interaction;
 using FutureShopBackend.Application.DTO.Users;
 using FutureShopBackend.Domain.Enums;
+using Microsoft.AspNetCore.Http;
 
 namespace FutureShopBackend.Application.Interfaces;
 
@@ -58,6 +59,7 @@ public interface IChatRealtimeNotifier
 /// </summary>
 public interface IReportService
 {
+    Task<IReadOnlyList<string>> UploadReportScreenshotsAsync(IFormFileCollection files, CancellationToken cancellationToken = default);
     Task<ReportDetailsDto> CreateReportAsync(CreateReportRequest request, CancellationToken cancellationToken = default);
     Task<PagedResponse<ReportDetailsDto>> GetReportsAsync(ReportStatus? status, PaginationQuery query, CancellationToken cancellationToken = default);
     Task<ReportDetailsDto> UpdateReportStatusAsync(int reportId, ResolveReportRequest request, CancellationToken cancellationToken = default);

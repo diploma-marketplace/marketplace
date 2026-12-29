@@ -69,6 +69,17 @@
   flex: 0 0 160px;
 }
 
+.link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--color-button);
+  outline-offset: 2px;
+}
+
 .extras,
 .backdrop {
   display: none;
@@ -78,10 +89,10 @@
   .card {
     transform-origin: top center;
     transition:
-      transform var(--quick-view-duration) var(--quick-view-ease),
-      border-radius var(--quick-view-duration) var(--quick-view-ease),
-      filter var(--quick-view-duration) var(--quick-view-ease),
-      z-index 0s linear var(--quick-view-duration);
+            transform var(--quick-view-duration) var(--quick-view-ease),
+            border-radius var(--quick-view-duration) var(--quick-view-ease),
+            filter var(--quick-view-duration) var(--quick-view-ease),
+            z-index 0s linear var(--quick-view-duration);
   }
 
   .expanded {
@@ -91,10 +102,10 @@
     border-bottom-right-radius: 0;
     filter: drop-shadow(0 12px 32px rgba(0, 0, 0, 0.3));
     transition:
-      transform var(--quick-view-duration) var(--quick-view-ease),
-      border-radius var(--quick-view-duration) var(--quick-view-ease),
-      filter var(--quick-view-duration) var(--quick-view-ease),
-      z-index 0s;
+            transform var(--quick-view-duration) var(--quick-view-ease),
+            border-radius var(--quick-view-duration) var(--quick-view-ease),
+            filter var(--quick-view-duration) var(--quick-view-ease),
+            z-index 0s;
   }
 
   .up {
@@ -133,9 +144,9 @@
     opacity: 0;
     visibility: hidden;
     transition:
-      clip-path var(--quick-view-duration) var(--quick-view-ease),
-      opacity var(--quick-view-duration) var(--quick-view-ease),
-      visibility 0s linear var(--quick-view-duration);
+            clip-path var(--quick-view-duration) var(--quick-view-ease),
+            opacity var(--quick-view-duration) var(--quick-view-ease),
+            visibility 0s linear var(--quick-view-duration);
   }
 
   .expanded .extras {
@@ -143,9 +154,9 @@
     opacity: 1;
     visibility: visible;
     transition:
-      clip-path var(--quick-view-duration) var(--quick-view-ease),
-      opacity var(--quick-view-duration) var(--quick-view-ease),
-      visibility 0s;
+            clip-path var(--quick-view-duration) var(--quick-view-ease),
+            opacity var(--quick-view-duration) var(--quick-view-ease),
+            visibility 0s;
   }
 
   .backdrop {
@@ -207,4 +218,18 @@
 
 .favoriteButton:hover {
   transform: scale(1.08);
+}
+
+.reportSection {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.reportSection > button {
+  position: relative;
+  z-index: 1;
+  margin-left: auto;
 }

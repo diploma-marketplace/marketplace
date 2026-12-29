@@ -8,7 +8,9 @@ using FutureShopBackend.Domain.Entities;
 using FutureShopBackend.Domain.Enums;
 using FutureShopBackend.Infrastructure.Services;
 using FutureShopBackend.Tests.TestHelpers;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Moq;
 using Xunit;
 
 namespace FutureShopBackend.Tests.Controllers;
@@ -290,5 +292,127 @@ public class ReportsControllerTests
         Assert.Equal("UpdateReportStatus", auditLog.Action);
         Assert.Equal("Report", auditLog.TargetEntityType);
         Assert.Equal("5", auditLog.TargetEntityId);
+    }
+
+    [Fact]
+    public async Task CreateReport_WithOptionalScreenshots_PersistsAndReturnsAcrossAdminQueries()
+    {
+        await using var db = TestDbContextFactory.Create(nameof(CreateReport_WithOptionalScreenshots_PersistsAndReturnsAcrossAdminQueries));
+        await TestDbContextFactory.SeedTestDataAsync(db);
+
+        db.Products.Add(new Product
+        {
+            Id = 500,
+            SellerId = 30,
+            CategoryId = 1,
+            Title = "Suspicious Listing",
+            Price = 1000m,
+            StockQuantity = 1
+        });
+        await db.SaveChangesAsync();
+
+        var reporterService = new ReportService(db, new FakeCurrentUserService(10));
+        var created = await reporterService.CreateReportAsync(new CreateReportRequest
+        {
+            TargetType = ReportTargetType.Product,
+            TargetId = 500,
+            Reason = "Fraudulent photos",
+            Description = "Attached proof screenshots.",
+            ScreenshotUrls =
+            [
+                " /uploads/reports/proof1.png ",
+                "https://cdn.example.com/evidence/proof2.jpg",
+                "/uploads/reports/proof1.png"
+            ]
+        });
+
+        Assert.Equal(2, created.ScreenshotUrls.Count);
+        Assert.Equal("/uploads/reports/proof1.png", created.ScreenshotUrls[0]);
+        Assert.Equal("https://cdn.example.com/evidence/proof2.jpg", created.ScreenshotUrls[1]);
+
+        var adminService = new ReportService(db, new FakeCurrentUserService(1, isAdmin: true));
+        var list = await adminService.GetReportsAsync(ReportStatus.Pending, new PaginationQuery());
+        var fetched = Assert.Single(list.Items);
+        Assert.Equal(created.ScreenshotUrls, fetched.ScreenshotUrls);
+
+        var updated = await adminService.UpdateReportStatusAsync(
+            created.Id,
+            new ResolveReportRequest { Status = ReportStatus.InReview, ModeratorNote = "Reviewing screenshots" });
+        Assert.Equal(created.ScreenshotUrls, updated.ScreenshotUrls);
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("/uploads/../etc/passwd")]
+    [InlineData("not-a-valid-url")]
+    public async Task CreateReport_InvalidScreenshotUrl_ThrowsBadRequest(string badUrl)
+    {
+        await using var db = TestDbContextFactory.Create(nameof(CreateReport_InvalidScreenshotUrl_ThrowsBadRequest) + Math.Abs(badUrl.GetHashCode()));
+        await TestDbContextFactory.SeedTestDataAsync(db);
+
+        db.Products.Add(new Product
+        {
+            Id = 510,
+            SellerId = 30,
+            CategoryId = 1,
+            Title = "Listing",
+            Price = 500m,
+            StockQuantity = 1
+        });
+        await db.SaveChangesAsync();
+
+        var service = new ReportService(db, new FakeCurrentUserService(10));
+        var ex = await Assert.ThrowsAsync<BadRequestException>(() => service.CreateReportAsync(new CreateReportRequest
+        {
+            TargetType = ReportTargetType.Product,
+            TargetId = 510,
+            Reason = "Spam listing",
+            ScreenshotUrls = [badUrl]
+        }));
+
+        Assert.Equal("INVALID_SCREENSHOT_URL", ex.Code);
+    }
+
+    [Fact]
+    public async Task UploadScreenshots_DelegatesToPhotoUploadServiceInReportsFolder_AndEnforcesLimit()
+    {
+        await using var db = TestDbContextFactory.Create(nameof(UploadScreenshots_DelegatesToPhotoUploadServiceInReportsFolder_AndEnforcesLimit));
+
+        var uploadMock = new Mock<IPhotoUploadService>();
+        uploadMock
+            .Setup(u => u.UploadPhotosAsync(It.IsAny<IEnumerable<IFormFile>>(), "reports", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(["/uploads/reports/shot1.png"]);
+
+        var service = new ReportService(db, new FakeCurrentUserService(10), uploadMock.Object);
+        var controller = new ReportsController(service);
+
+        var pngHeader = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00 };
+        var formFiles = new FormFileCollection
+        {
+            new FormFile(new MemoryStream(pngHeader), 0, pngHeader.Length, "files", "proof.png")
+            {
+                Headers = new HeaderDictionary(),
+                ContentType = "image/png"
+            }
+        };
+
+        var result = await controller.UploadScreenshots(formFiles, CancellationToken.None);
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        var urls = Assert.IsAssignableFrom<IReadOnlyList<string>>(ok.Value);
+        Assert.Single(urls, "/uploads/reports/shot1.png");
+
+        // Uploading more than 5 screenshots is rejected
+        var tooMany = new FormFileCollection();
+        for (var i = 0; i < 6; i++)
+        {
+            tooMany.Add(new FormFile(new MemoryStream(pngHeader), 0, pngHeader.Length, "files", $"proof{i}.png")
+            {
+                Headers = new HeaderDictionary(),
+                ContentType = "image/png"
+            });
+        }
+
+        var ex = await Assert.ThrowsAsync<BadRequestException>(() => service.UploadReportScreenshotsAsync(tooMany));
+        Assert.Equal("MAX_SCREENSHOT_COUNT_EXCEEDED", ex.Code);
     }
 }

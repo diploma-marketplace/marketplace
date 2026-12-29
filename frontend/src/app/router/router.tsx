@@ -1,9 +1,9 @@
-
 import { createBrowserRouter } from 'react-router-dom';
 import { MainLayout, SidebarLayout } from '@/widgets/layout';
 import { HomePage } from '@/pages/home';
 import { ProfilePage } from '@/pages/profile';
 import { CatalogPage } from '@/pages/catalog';
+import { ProductPage } from '@/pages/product';
 import {
   TermsPage,
   PrivacyPage,
@@ -11,8 +11,8 @@ import {
   ProhibitedItemsPage,
 } from '@/pages/legal';
 import { ErrorPage, NotFoundPage } from '@/pages/errors';
-import {ADMIN_PATH} from "@/shared/config/routes.ts";
-import {RequireAdmin} from "@/features/auth";
+import { ADMIN_PATH } from '@/shared/config/routes';
+import { RequireAdmin } from '@/features/auth';
 
 export const router = createBrowserRouter([
   {
@@ -31,6 +31,7 @@ export const router = createBrowserRouter([
             ],
           },
           { path: 'profile', element: <ProfilePage /> },
+          { path: 'product/:id', element: <ProductPage /> },
           { path: 'terms', element: <TermsPage /> },
           { path: 'privacy', element: <PrivacyPage /> },
           { path: 'cookies', element: <CookiesPage /> },

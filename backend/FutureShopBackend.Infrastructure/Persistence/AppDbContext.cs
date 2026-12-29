@@ -2,7 +2,9 @@ using FutureShopBackend.Domain.Entities;
 using FutureShopBackend.Domain.Enums;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using System.Text.Json;
 
 namespace FutureShopBackend.Infrastructure.Persistence;
 
@@ -31,10 +33,24 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<SellerVerificationRequest> SellerVerificationRequests => Set<SellerVerificationRequest>();
+    public DbSet<AuthToken> AuthTokens => Set<AuthToken>();
+    public DbSet<BehaviorEvent> BehaviorEvents => Set<BehaviorEvent>();
 
     // Converts an Enum value to a lowercase string representation ("pending", "fop", "new", etc.)
     private static ValueConverter<TEnum, string> Lower<TEnum>() where TEnum : struct, Enum
         => new(v => v.ToString().ToLowerInvariant(), s => Enum.Parse<TEnum>(s, true));
+
+    // Persists List<string> collections as JSON text so PostgreSQL and EF InMemory behave identically.
+    private static readonly ValueConverter<List<string>, string> StringListJsonConverter = new(
+        v => JsonSerializer.Serialize(v ?? new List<string>(), (JsonSerializerOptions?)null),
+        v => string.IsNullOrWhiteSpace(v)
+            ? new List<string>()
+            : JsonSerializer.Deserialize<List<string>>(v, (JsonSerializerOptions?)null) ?? new List<string>());
+
+    private static readonly ValueComparer<List<string>> StringListValueComparer = new(
+        (c1, c2) => (c1 ?? new List<string>()).SequenceEqual(c2 ?? new List<string>()),
+        c => (c ?? new List<string>()).Aggregate(0, (a, v) => HashCode.Combine(a, v.GetHashCode())),
+        c => (c ?? new List<string>()).ToList());
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -160,6 +176,17 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
         {
             e.ToTable("attributes");
             e.Property(a => a.Name).IsRequired().HasMaxLength(150);
+            e.Property(a => a.Unit).HasMaxLength(32);
+            e.Property(a => a.DataType).HasConversion(Lower<AttributeDataType>()).HasMaxLength(20)
+                .HasDefaultValue(AttributeDataType.Text)
+                .HasSentinel(AttributeDataType.Text);
+            e.Property(a => a.IsRequired).HasDefaultValue(false);
+            e.Property(a => a.IsFilterable).HasDefaultValue(true).HasSentinel(true);
+            e.Property(a => a.IsComparable).HasDefaultValue(true).HasSentinel(true);
+            e.Property(a => a.AllowedValues)
+                .HasConversion(StringListJsonConverter, StringListValueComparer)
+                .HasColumnType("text")
+                .HasDefaultValueSql("'[]'");
 
             e.HasOne(a => a.Category).WithMany(c => c.Attributes)
                 .HasForeignKey(a => a.CategoryId).OnDelete(DeleteBehavior.Cascade);
@@ -284,6 +311,10 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             e.Property(r => r.TargetType).HasConversion(Lower<ReportTargetType>()).HasMaxLength(20);
             e.Property(r => r.Reason).IsRequired().HasMaxLength(200);
             e.Property(r => r.Comment).HasColumnType("text");
+            e.Property(r => r.ScreenshotUrls)
+                .HasConversion(StringListJsonConverter, StringListValueComparer)
+                .HasColumnType("text")
+                .HasDefaultValueSql("'[]'");
             e.Property(r => r.Status).HasConversion(Lower<ReportStatus>()).HasMaxLength(20)
                 .HasDefaultValue(ReportStatus.Pending);
             e.Property(r => r.CreatedAt).HasDefaultValueSql("now()");
@@ -422,7 +453,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
             e.Property(v => v.LegalAddress).IsRequired().HasMaxLength(300);
             e.Property(v => v.BankIban).IsRequired().HasMaxLength(34);
             e.Property(v => v.Status).HasConversion(Lower<VerificationStatus>()).HasMaxLength(20)
-                .HasDefaultValue(VerificationStatus.Pending);
+                .HasDefaultValue(VerificationStatus.Pending)
+                .HasSentinel(VerificationStatus.Pending);
             e.Property(v => v.ReviewerComment).HasMaxLength(1000);
             e.Property(v => v.SubmittedAt).HasDefaultValueSql("now()");
 
@@ -465,6 +497,53 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
                 .HasForeignKey(p => p.OrderId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(p => p.User).WithMany()
                 .HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ───────── AUTH TOKENS (HASHED ONE-TIME TOKENS WITH TTL) ─────────
+        b.Entity<AuthToken>(e =>
+        {
+            e.ToTable("auth_tokens", t =>
+                t.HasCheckConstraint("ck_auth_tokens_expires_after_created", "expires_at > created_at"));
+
+            e.Property(t => t.Purpose).HasConversion(Lower<AuthTokenPurpose>()).HasMaxLength(32);
+            e.Property(t => t.TokenHash).IsRequired().HasMaxLength(64);
+            e.Property(t => t.Status).HasConversion(Lower<AuthTokenStatus>()).HasMaxLength(20)
+                .HasDefaultValue(AuthTokenStatus.Active)
+                .HasSentinel(AuthTokenStatus.Active);
+            e.Property(t => t.CreatedAt).HasDefaultValueSql("now()");
+            e.Property(t => t.RequestedFromIp).HasMaxLength(64);
+
+            e.HasIndex(t => t.TokenHash).IsUnique();
+            e.HasIndex(t => new { t.UserId, t.Purpose, t.Status });
+            e.HasIndex(t => t.ExpiresAt);
+
+            e.HasOne(t => t.User).WithMany()
+                .HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ───────── BEHAVIOR EVENTS (RECOMMENDATION SIGNALS) ─────────
+        b.Entity<BehaviorEvent>(e =>
+        {
+            e.ToTable("behavior_events");
+
+            e.Property(ev => ev.AnonymousId).HasMaxLength(32);
+            e.Property(ev => ev.EventType).HasConversion(Lower<BehaviorEventType>()).HasMaxLength(30);
+            e.Property(ev => ev.SearchQuery).HasMaxLength(200);
+            e.Property(ev => ev.FiltersJson).HasMaxLength(2000);
+            e.Property(ev => ev.Source).HasMaxLength(50);
+            e.Property(ev => ev.CreatedAt).HasDefaultValueSql("now()");
+
+            e.HasIndex(ev => new { ev.AnonymousId, ev.CreatedAt });
+            e.HasIndex(ev => new { ev.UserId, ev.CreatedAt });
+            e.HasIndex(ev => new { ev.ProductId, ev.EventType, ev.CreatedAt });
+            e.HasIndex(ev => ev.CreatedAt);
+
+            e.HasOne(ev => ev.User).WithMany()
+                .HasForeignKey(ev => ev.UserId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(ev => ev.Product).WithMany()
+                .HasForeignKey(ev => ev.ProductId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(ev => ev.Category).WithMany()
+                .HasForeignKey(ev => ev.CategoryId).OnDelete(DeleteBehavior.SetNull);
         });
     }
 }

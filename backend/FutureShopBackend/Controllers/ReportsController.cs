@@ -19,7 +19,27 @@ namespace FutureShopBackend.Api.Controllers;
 public class ReportsController(IReportService reportService) : ControllerBase
 {
     /// <summary>
+    /// Uploads optional evidence screenshots before submitting a report.
+    /// Validates file format (.jpg, .jpeg, .png, .webp), size (max 5 MB), and image header signature (up to 5 files).
+    /// </summary>
+    /// <param name="files">Collection of screenshot image files (1 to 5 images).</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    [HttpPost("screenshots")]
+    [Consumes("multipart/form-data")]
+    [ProducesResponseType(typeof(IReadOnlyList<string>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<IReadOnlyList<string>>> UploadScreenshots(
+        [FromForm] IFormFileCollection files,
+        CancellationToken cancellationToken)
+    {
+        var urls = await reportService.UploadReportScreenshotsAsync(files, cancellationToken);
+        return Ok(urls);
+    }
+
+    /// <summary>
     /// Submits a complaint against a product listing, review, or user account (available to User, Company, and Admin roles).
+    /// Supports optional evidence screenshot URLs.
     /// </summary>
     /// <param name="request">Target entity type, target ID, and complaint reason.</param>
     /// <param name="cancellationToken">Request cancellation token.</param>
