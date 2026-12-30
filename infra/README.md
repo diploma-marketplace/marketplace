@@ -29,6 +29,8 @@ sudo docker compose run --rm -p 80:80 certbot certonly --standalone \
 sudo cp infra/systemd/cert-renew.service infra/systemd/cert-renew.timer /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now cert-renew.timer
+
+# 6. Моніторинг — розділ «Моніторинг»
 ```
 
 `--agree-tos` — згода з угодою Let's Encrypt. Email не вказуємо: Let's Encrypt більше не надсилає листи про закінчення сертифіката, продовження автоматичне.
@@ -231,6 +233,56 @@ sudo marketplace-deploy rollback <коміт>        # конкретна вер
 ### Тестові дані (моки) в каталозі
 
 Каталог працює з backend: товари беруться з бази. Повернути тестові дані (наприклад, для показу без бази) можна перемикачем `VITE_USE_MOCKS` у [.github/workflows/deploy.yml](../.github/workflows/deploy.yml): інше значення — новий коміт і новий образ сайту, тому через PR і далі звичайна викладка.
+
+## Моніторинг
+
+Дві незалежні перевірки: одна дивиться на сайт з інтернету, друга — на сервер зсередини.
+
+| Хто | Що перевіряє | Як часто | Куди пише |
+|---|---|---|---|
+| UptimeRobot | головна (слово `Future Market`), `/api/health` (слово `"database":"up"`) | 5 хв | пошта |
+| `check-server.sh` → Healthchecks.io, «Сервер» | сайт, `/api/health`, контейнери nginx, backend, redis | 10 хв | група в Telegram, пошта |
+| `check-server.sh` → Healthchecks.io, «Диск і сертифікат» | диск > 80%, вільна пам'ять < 10%, сертифікату < 20 днів | 10 хв | група в Telegram, пошта |
+
+[scripts/check-server.sh](scripts/check-server.sh) запускає таймер systemd. Скрипт сам нікому не пише: він надсилає сигнал у Healthchecks.io, а той сповіщає про проблему або якщо сигналу немає 20 хвилин (сервер упав, таймер зупинився).
+
+В UptimeRobot тип перевірки — Keyword, не HTTP: звичайна надсилає `HEAD`, а `/api/health` відповідає лише на `GET`. Тривога — коли слова немає. Змінили заголовок сторінки в `frontend/index.html` — змінити і слово.
+
+### Налаштування один раз
+
+1. У Healthchecks.io — дві перевірки, «Сервер» і «Диск і сертифікат»: Period 10 хвилин, Grace Time 10 хвилин. Саме дві: сповіщення приходить лише при зміні стану, тож поки в одній висить «диск 85%», про нову поломку в ній не повідомить. Integrations → Telegram: додати бота `@HealthchecksBot` у групу, написати там `/start@HealthchecksBot` і підтвердити за його посиланням; увімкнути для обох перевірок.
+
+2. Адреси для сигналів — звідти ж (Checks → Ping URL). Лише на сервері: хто знає адресу, може надіслати фальшиве «все добре».
+
+   ```bash
+   sudo install -d -m 700 /etc/marketplace
+   sudo install -m 600 /dev/null /etc/marketplace/monitoring.env && sudo nano /etc/marketplace/monitoring.env
+   ```
+
+   Два рядки, без лапок:
+
+   ```
+   HC_SERVER=https://hc-ping.com/<перевірка «Сервер»>
+   HC_DISK=https://hc-ping.com/<перевірка «Диск і сертифікат»>
+   ```
+
+3. Перший запуск вручну, далі таймер:
+
+   ```bash
+   cd /opt/marketplace
+   sudo infra/scripts/check-server.sh
+   sudo cp infra/systemd/check-server.service infra/systemd/check-server.timer /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now check-server.timer
+   ```
+
+### Стан і пробна тривога
+
+```bash
+systemctl list-timers check-server.timer                            # коли наступний запуск
+sudo journalctl -u check-server -n 20                               # останні результати
+sudo DISK_MAX=1 /opt/marketplace/infra/scripts/check-server.sh      # пробна тривога «диск», наступний запуск її зніме
+```
 
 ## База даних
 

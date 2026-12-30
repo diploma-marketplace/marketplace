@@ -1,0 +1,12 @@
+# Що запустити: перевірка сервера (викликає check-server.timer)
+# Без Requires=docker.service: якщо Docker не працює, перевірка має запуститись і повідомити про це
+[Unit]
+Description=Моніторинг сервера маркетплейсу
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/marketplace/infra/scripts/check-server.sh
+# Зависла перевірка не блокує наступні
+TimeoutStartSec=5min

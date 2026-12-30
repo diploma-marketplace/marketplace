@@ -1,0 +1,9 @@
+# Коли запускати: кожні 10 хвилин. Той самий період указано в Healthchecks.io
+[Unit]
+Description=Моніторинг сервера кожні 10 хвилин
+
+[Timer]
+OnCalendar=*-*-* *:00/10:00
+
+[Install]
+WantedBy=timers.target
