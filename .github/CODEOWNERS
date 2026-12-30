@@ -5,6 +5,7 @@
 # Інфраструктура: сервер, Nginx, скрипти, база, CI/CD
 /infra/              @diploma-marketplace/admins
 /docker-compose.yml  @diploma-marketplace/admins
+/.env.example        @diploma-marketplace/admins
 /dev/                @diploma-marketplace/admins
 /.github/            @diploma-marketplace/admins
 
