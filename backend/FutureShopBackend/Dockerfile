@@ -2,12 +2,12 @@
 # Збірка: docker compose -f dev/docker-compose.yml up -d --build
 # Образ міграцій: docker build --target migrations -f FutureShopBackend/Dockerfile -t marketplace-migrations .
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16 AS base
 USER $APP_UID
 WORKDIR /app
 EXPOSE 8080
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 # Спершу лише .csproj, щоб restore кешувався між збірками
@@ -29,7 +29,7 @@ RUN dotnet tool restore \
         --self-contained -r linux-x64 -o /out/efbundle
 
 # Образ міграцій для сервера: запускається перед новою версією backend, рядок підключення — в --connection
-FROM mcr.microsoft.com/dotnet/runtime-deps:10.0.15 AS migrations
+FROM mcr.microsoft.com/dotnet/runtime-deps:10.0.16 AS migrations
 ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
 COPY --from=migrations-build /out/efbundle /app/efbundle
 USER $APP_UID
