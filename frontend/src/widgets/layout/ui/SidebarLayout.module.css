@@ -1,9 +1,13 @@
 .body {
   flex: 1;
   display: grid;
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  grid-template-columns:
+    var(--sidebar-width)
+    minmax(0, 1fr)
+    280px;
   gap: var(--space-6);
   padding: var(--space-5) var(--page-padding);
+  align-items: start;
 }
 
 .main {
@@ -12,7 +16,14 @@
   flex-direction: column;
 }
 
-@media (max-width: 1023px) {
+@media (max-width: 1200px) {
+  .body {
+    grid-template-columns: 220px minmax(0, 1fr) 240px;
+    gap: var(--space-3);
+  }
+}
+
+@media (max-width: 900px) {
   .body {
     grid-template-columns: 180px minmax(0, 1fr);
     gap: var(--space-3);

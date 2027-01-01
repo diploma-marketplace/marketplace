@@ -4,19 +4,24 @@ import { HomePage } from '@/pages/home';
 import { ProfilePage } from '@/pages/profile';
 import { CatalogPage } from '@/pages/catalog';
 import { ProductPage } from '@/pages/product';
-import { TermsPage, PrivacyPage, CookiesPage, ProhibitedItemsPage } from '@/pages/legal';
+import {
+  TermsPage,
+  PrivacyPage,
+  CookiesPage,
+  ProhibitedItemsPage,
+} from '@/pages/legal';
 import { ErrorPage, NotFoundPage } from '@/pages/errors';
-import {ADMIN_PATH} from "@/shared/config/routes.ts";
-import {RequireAdmin} from "@/features/auth";
+import { ADMIN_PATH } from '@/shared/config/routes';
+import { RequireAdmin } from '@/features/auth';
 
 export const router = createBrowserRouter([
   {
     path: '/',
     element: <MainLayout />,
-    errorElement: <ErrorPage />, // last resort, no header/footer
+    errorElement: <ErrorPage />,
     children: [
       {
-        errorElement: <ErrorPage />, //used for every page below, header and footer stay
+        errorElement: <ErrorPage />,
         children: [
           {
             element: <SidebarLayout />,

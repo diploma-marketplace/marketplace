@@ -56,7 +56,24 @@
   outline-offset: 2px;
 }
 
-.lg { width: 640px; }
+.contentWide {
+  display: flex;
+  flex-direction: column;
+  width: min(1100px, calc(100vw - 32px));
+  height: 90dvh;
+  max-height: 900px;
+  overflow: hidden;
+  box-sizing: border-box;
+  scrollbar-width: none;
+}
+
+.contentWide::-webkit-scrollbar {
+  display: none;
+}
+
+.lg {
+  width: 640px;
+}
 
 .content.form {
   padding: var(--space-6);
@@ -82,5 +99,12 @@
   background: var(--color-product-bg);
   border-radius: var(--radius-big);
 }
-.reportForm .title { margin: 0 var(--space-7) var(--space-4) 0; }
-.reportForm .close { top: var(--space-6); right: var(--space-6); }
+
+.reportForm .title {
+  margin: 0 var(--space-7) var(--space-4) 0;
+}
+
+.reportForm .close {
+  top: var(--space-6);
+  right: var(--space-6);
+}
