@@ -31,6 +31,8 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now cert-renew.timer
 
 # 6. Моніторинг — розділ «Моніторинг»
+
+# 7. Бекапи — розділ «Бекапи»
 ```
 
 `--agree-tos` — згода з угодою Let's Encrypt. Email не вказуємо: Let's Encrypt більше не надсилає листи про закінчення сертифіката, продовження автоматичне.
@@ -84,12 +86,7 @@ bash infra/ci/test-backend.sh
 
 Обмеження: PostgreSQL лише в межах 17 (як в Azure), .NET лише в межах 10 (LTS), Nginx лише patch стабільної гілки. NuGet і npm — лише patch (виправлення помилок), не раніше ніж через тиждень після виходу; більші оновлення програмісти роблять самі, коли вирішать.
 
-Після злиття PR з новим образом Node, Nginx або .NET (Dockerfile) новий образ сайту чи backend ставить звичайна викладка (розділ «Викладка (CD)»). Новий Redis — перестворити контейнер на сервері (`/opt/marketplace`), сесії лишаються в томі:
-
-```bash
-sudo git pull --ff-only
-sudo docker compose up -d redis
-```
+Після злиття PR з новим образом Node, Nginx або .NET (Dockerfile) новий образ сайту чи backend ставить звичайна викладка (розділ «Викладка (CD)»). Новий Redis теж ставить викладка, бо від нього залежить backend: сесії лишаються в томі, сайт недоступний секунд 10–15.
 
 Certbot окремо оновлювати не треба: таймер запускає його через `docker compose run`, і нова версія підтягнеться сама.
 
@@ -150,7 +147,7 @@ Host marketplace
 2. `git pull` до `main` — звідти `docker-compose.yml` і конфіг Nginx;
 3. завантажує образи **за відбитком** (тег можна перевісити, відбиток ні). Не завантажились — стоп, сайт не змінився;
 4. міграції під `marketplace_owner`. Впали — стоп, сайт працює на попередній версії;
-5. записує версію в `.env` (`IMAGE_TAG`, `BACKEND_DIGEST`, `NGINX_DIGEST`) і перезапускає backend і Nginx. Redis не чіпає, вхід не злітає;
+5. записує версію в `.env` (`IMAGE_TAG`, `BACKEND_DIGEST`, `NGINX_DIGEST`) і перезапускає backend і Nginx. Redis не чіпає, якщо його версія не змінилась, вхід не злітає;
 6. до 30 спроб чекає 200 від `/api/health` і головної (запит з самого сервера на 127.0.0.1) і звіряє, що контейнери на нових образах;
 7. не пройшло — повертає попередню версію, у GitHub викладка червона. Пройшло — пише рядок в `/var/lib/marketplace/deploy-history` і прибирає образи, крім поточної і попередньої версій.
 
@@ -283,6 +280,44 @@ systemctl list-timers check-server.timer                            # коли �
 sudo journalctl -u check-server -n 20                               # останні результати
 sudo DISK_MAX=1 /opt/marketplace/infra/scripts/check-server.sh      # пробна тривога «диск», наступний запуск її зніме
 ```
+
+## Бекапи
+
+Щоночі о 04:30 [scripts/backup.sh](scripts/backup.sh) додає у сховище Azure копію бази і нові фото. Базу ще окремо бекапить сам Azure (7 днів, на будь-який момент), фото — лише цей скрипт.
+
+| | База | Фото |
+|---|---|---|
+| Що | `pg_dump` під `marketplace_owner` | нові файли з `/var/lib/marketplace/uploads` |
+| Де | контейнер `database` | контейнер `uploads` |
+| Скільки зберігається | 30 днів, видаляє правило Azure | завжди |
+| На сервері | остання копія в `/var/lib/marketplace/backup`, лише root | самі фото |
+
+Сигнал «все добре» йде в Healthchecks.io, лише якщо копія бази читається цілком і Azure прийняв і базу, і фото. Не вдалося одне — друге все одно копіюється, але приходить тривога.
+
+Ключа від сховища на сервері немає: Azure сам видає серверу тимчасову перепустку (managed identity), і вона дозволяє лише додавати нові файли. Хто зламає сервер, старих копій не прочитає і не видалить. Прочитати сховище скрипт теж не може, тому список відправлених фото веде сам (`photos-sent`), а щоночі додає пробний файл `check-…`: якщо його прийнято, відмова на фото означає «вже у сховищі», а не «немає прав».
+
+### Налаштування один раз
+
+1. Azure:
+   - сховище `stmarketplacebackup` в окремій групі `rg-marketplace-backup`, інший регіон (Sweden Central), LRS; анонімний доступ і доступ за ключем вимкнені; видалене можна повернути 14 днів;
+   - контейнери `database` і `uploads`;
+   - правила Lifecycle management: `database/` і `uploads/check-` видаляти через 30 днів. Початок імені — разом із контейнером, інакше правило нічого не видалить;
+   - на сервері (VM → Identity) увімкнути System assigned і дати цій identity власну роль з одним правом `Microsoft.Storage/storageAccounts/blobServices/containers/blobs/add/action`, лише на контейнери `database` і `uploads`;
+   - собі — роль Storage Blob Data Reader: без неї вміст копій не бачить навіть власник підписки.
+
+2. Healthchecks.io: перевірка «Бекап», Period 1 день, Grace Time 2 години, Telegram увімкнено. Її адресу — рядком `HC_BACKUP=https://hc-ping.com/…` у `/etc/marketplace/monitoring.env`.
+
+3. Перший запуск вручну, далі таймер:
+
+   ```bash
+   cd /opt/marketplace
+   sudo infra/scripts/backup.sh
+   sudo cp infra/systemd/backup.service infra/systemd/backup.timer /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now backup.timer
+   ```
+
+Останні результати: `sudo journalctl -u backup -n 20`.
 
 ## База даних
 

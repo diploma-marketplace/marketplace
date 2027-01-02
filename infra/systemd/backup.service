@@ -1,0 +1,13 @@
+# Що запустити: бекап бази і фото (викликає backup.timer)
+[Unit]
+Description=Бекап бази і фото маркетплейсу в Azure
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/marketplace/infra/scripts/backup.sh
+# Сервер маленький: сайт важливіший за бекап
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=1h
