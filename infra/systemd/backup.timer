@@ -1,0 +1,11 @@
+# Коли запускати: щоночі о 04:30
+[Unit]
+Description=Нічний бекап бази і фото
+
+[Timer]
+OnCalendar=*-*-* 04:30:00
+# Якщо сервер був вимкнений у момент запуску — виконати після увімкнення
+Persistent=true
+
+[Install]
+WantedBy=timers.target
