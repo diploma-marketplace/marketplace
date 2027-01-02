@@ -42,7 +42,7 @@ services:
 
   # Redis - сховище сесій автентифікації
   redis:
-    image: redis:8.12.0-alpine
+    image: redis:8.12.2-alpine
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:

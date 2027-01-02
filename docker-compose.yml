@@ -47,7 +47,7 @@ services:
 
   # Redis — сесії входу. Назовні портів немає, до нього ходить лише backend
   redis:
-    image: redis:8.12.0-alpine        # та сама версія, що в dev/
+    image: redis:8.12.2-alpine        # та сама версія, що в dev/
     restart: unless-stopped
     # Ліміт пам'яті; при заповненні видаляються ключі з терміном дії (сесії), а не всі підряд
     command: ["redis-server", "--maxmemory", "48mb", "--maxmemory-policy", "volatile-lru"]
@@ -64,7 +64,7 @@ services:
   # Certbot — HTTPS-сертифікат Let's Encrypt. Постійно не працює (економія пам'яті),
   # запускається вручну один раз і далі скриптом infra/scripts/renew-cert.sh
   certbot:
-    image: certbot/certbot:v5.10.0
+    image: certbot/certbot:v5.12.1
     profiles: ["tools"]
     volumes:
       - certbot-www:/var/www/certbot
