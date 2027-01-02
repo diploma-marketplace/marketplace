@@ -41,7 +41,7 @@ docker compose -f dev/docker-compose.yml ps
 Host=localhost;Port=5432;Database=marketplace;Username=marketplace_app;Password=marketplace_dev
 ```
 
-Ці ж параметри підходять для DBeaver, pgAdmin, Rider, DataGrip. На сервері backend підключається до бази в Azure під `marketplace_app`, але з правами лише на дані (див. нижче), рядок підключення там береться з GitHub Secrets.
+Ці ж параметри підходять для DBeaver, pgAdmin, Rider, DataGrip. На сервері backend підключається до бази в Azure під `marketplace_app`, але з правами лише на дані (див. нижче), рядок підключення там береться з `.env`.
 
 ## Користувачі та права
 
@@ -91,7 +91,7 @@ Host=localhost;Port=5432;Database=marketplace;Username=marketplace_app;Password=
 - Користувач і база створюються лише при першому запуску, на порожній базі. Якщо запускали раніше стару версію — один раз `down -v`, потім `up -d`.
 - Таблиці створюються міграціями з коду, руками не створюємо. Тоді структура однакова у всіх і на сервері.
 - Міграції локально застосовуєте самі: `dotnet ef database update`. У коді `Database.Migrate()` при старті не викликаємо — на сервері міграції застосовує окремий крок викладки.
-- Паролі `marketplace_dev` і `postgres_dev` — лише для локальної бази, не секрет. Справжні паролі — тільки в GitHub Secrets і `.env` на сервері.
+- Паролі `marketplace_dev` і `postgres_dev` — лише для локальної бази, не секрет. Справжні паролі — тільки на сервері, у репозиторії та GitHub Secrets їх немає.
 - Порт відкритий лише для вашого комп'ютера (`127.0.0.1`): з мережі до бази не дістатися.
 - Дані лежать у Docker-томі `marketplace-dev_db-data`, не в репозиторії. `down -v` видаляє їх назавжди.
 

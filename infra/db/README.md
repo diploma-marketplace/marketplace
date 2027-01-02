@@ -49,7 +49,7 @@ psql "host=pg-marketplace-diploma.postgres.database.azure.com dbname=marketplace
 \q
 ```
 
-Паролі — у менеджер паролів, далі в GitHub Secrets (для CI/CD) і `.env` на сервері. У репозиторій — ніколи.
+Паролі — у менеджер паролів і на сервер: `marketplace_app` — у `.env`, `marketplace_owner` — у `/etc/marketplace/migrations.env`. У репозиторій і GitHub Secrets — ніколи.
 
 ## Перевірка
 
